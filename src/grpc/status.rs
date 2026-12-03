@@ -24,29 +24,26 @@ impl F1r3flyApi {
         }
     }
 
-    fn resolve_shard(&self, advertised: String) -> Result<String> {
-        if advertised.trim().is_empty() {
+    fn resolve_shard(&self, advertised: &str) -> Result<String> {
+        let advertised = advertised.trim();
+        if advertised.is_empty() {
             return self
                 .configured_shard
                 .clone()
-                .filter(|pin| !pin.trim().is_empty())
-                .ok_or_else(|| Error::NodeNotReady {
+                .ok_or_else(|| Error::ShardNotAdvertised {
                     endpoint: self.endpoint().to_string(),
-                    parameter: "shardId",
                 });
         }
         if let Some(expected) = &self.configured_shard {
-            if expected != &advertised {
-                return Err(Error::invalid(
-                    "shard ID",
-                    format!(
-                        "expected {expected:?}, but {} reports {advertised:?}",
-                        self.endpoint()
-                    ),
-                ));
+            if expected != advertised {
+                return Err(Error::ShardMismatch {
+                    endpoint: self.endpoint().to_string(),
+                    expected: expected.clone(),
+                    advertised: advertised.to_string(),
+                });
             }
         }
-        Ok(advertised)
+        Ok(advertised.to_string())
     }
 
     pub(super) async fn signing_shard(&self) -> Result<&str> {
@@ -54,13 +51,13 @@ impl F1r3flyApi {
             .observed_shard
             .get_or_try_init(|| async {
                 match self.node_status().await {
-                    Ok(status) => self.resolve_shard(status.shard_id),
+                    Ok(status) => self.resolve_shard(&status.shard_id),
                     // Older nodes may lack the status RPC. Only an explicit pin can
                     // supply their shard; other failures propagate to the caller.
                     Err(Error::Grpc { status, .. })
                         if status.code() == tonic::Code::Unimplemented =>
                     {
-                        self.resolve_shard(String::new())
+                        self.resolve_shard("")
                     }
                     Err(error) => Err(error),
                 }
@@ -70,23 +67,22 @@ impl F1r3flyApi {
     }
 
     /// The price and phlo cap this node enforces, read over the same gRPC
-    /// connection deploys use. Remember its advertised shard for signing.
+    /// connection deploys use. Remember its advertised shard for signing, and
+    /// refuse a shard that changed since the client resolved it.
     pub async fn deploy_parameters(&self) -> Result<DeployParameters> {
         let status = self.node_status().await?;
-        if !status.shard_id.trim().is_empty() {
+        let advertised = status.shard_id.trim();
+        if !advertised.is_empty() {
             let first = self
                 .observed_shard
-                .get_or_try_init(|| async { self.resolve_shard(status.shard_id.clone()) })
+                .get_or_try_init(|| async { self.resolve_shard(advertised) })
                 .await?;
-            if first != &status.shard_id {
-                return Err(Error::invalid(
-                    "shard ID",
-                    format!(
-                        "{} changed from {first:?} to {:?}; reconnect before signing",
-                        self.endpoint(),
-                        status.shard_id
-                    ),
-                ));
+            if first.as_str() != advertised {
+                return Err(Error::ShardChanged {
+                    endpoint: self.endpoint().to_string(),
+                    previous: first.clone(),
+                    current: advertised.to_string(),
+                });
             }
         }
 
@@ -166,10 +162,7 @@ mod tests {
         let legacy = node(answering(Status::default())).await;
         assert!(matches!(
             legacy.signing_shard().await,
-            Err(Error::NodeNotReady {
-                parameter: "shardId",
-                ..
-            })
+            Err(Error::ShardNotAdvertised { .. })
         ));
         assert_eq!(
             legacy
@@ -188,12 +181,68 @@ mod tests {
         let pinned = api.clone().with_shard_id("other");
         assert!(matches!(
             pinned.signing_shard().await,
-            Err(Error::InvalidInput {
-                what: "shard ID",
+            Err(Error::ShardMismatch {
+                ref expected,
+                ref advertised,
                 ..
-            })
+            }) if expected == "other" && advertised == "actual"
         ));
         assert_eq!(api.signing_shard().await.unwrap(), "actual");
+    }
+
+    #[tokio::test]
+    async fn a_pin_matching_the_advertised_shard_signs_for_the_trimmed_name() {
+        let mock = MockNode::status(answering(Status {
+            shard_id: " city-A ".into(),
+            ..Default::default()
+        }));
+        let api = mock
+            .serve(std::time::Duration::from_secs(2))
+            .await
+            .with_shard_id(" city-A ");
+
+        assert_eq!(api.signing_shard().await.unwrap(), "city-A");
+    }
+
+    #[tokio::test]
+    async fn a_changed_shard_requires_a_new_client() {
+        let mock = MockNode::status(answering(Status {
+            shard_id: "city-A".into(),
+            ..Default::default()
+        }));
+        let api = mock.serve(std::time::Duration::from_secs(2)).await;
+        ends(api.deploy_parameters()).await.unwrap();
+
+        mock.set_status(answering(Status {
+            shard_id: "city-B".into(),
+            ..Default::default()
+        }));
+        assert!(matches!(
+            ends(api.deploy_parameters()).await,
+            Err(Error::ShardChanged {
+                ref previous,
+                ref current,
+                ..
+            }) if previous == "city-A" && current == "city-B"
+        ));
+    }
+
+    #[tokio::test]
+    async fn an_empty_pin_forgets_the_resolved_shard() {
+        let mock = MockNode::status(answering(Status {
+            shard_id: "city-A".into(),
+            ..Default::default()
+        }));
+        let api = mock.serve(std::time::Duration::from_secs(2)).await;
+        ends(api.deploy_parameters()).await.unwrap();
+
+        mock.set_status(answering(Status {
+            shard_id: "city-B".into(),
+            ..Default::default()
+        }));
+        let api = api.with_shard_id("");
+        ends(api.deploy_parameters()).await.unwrap();
+        assert_eq!(api.signing_shard().await.unwrap(), "city-B");
     }
 
     #[tokio::test]

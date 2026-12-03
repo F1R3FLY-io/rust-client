@@ -57,7 +57,7 @@ readonly_http = "http://localhost:40453"
 | `readonly_http` | `--http` of read-only commands, load-test `--readonly-http` | wallet-balance, bonds, active-validators, validator-status, epoch-rewards, network-consensus, block-transfers, load-test |
 | `ca_cert` | `--ca-cert` | every command with an endpoint |
 | `connect_timeout`, `timeout` | `--connect-timeout`, `--timeout` | every command with an endpoint |
-| `shard_id` | `--shard-id` | deploying commands |
+| `shard_id` | `--shard-id` | deploying commands; omitted means discover from the deploy node, a value must match its `casper.shard-name` |
 | `private_key_file` | `--private-key-file` | commands that sign, and key commands |
 
 A profile's `readonly_grpc` or `readonly_http` satisfies the endpoint the
@@ -130,7 +130,7 @@ Profile: rgb (/home/user/.config/f1r3fly/node_cli.toml)
   ca cert          not set
   connect timeout  10s                                          (default)
   request timeout  60s                                          (profile rgb)
-  shard id         discover from deploy node
+  shard id         discover from deploy node (default)
   signing key      FIREFLY_PRIVATE_KEY                          (environment)
   vault address    11112rf69FZUG2nDGkmb8r4nSQZbb8krBBx18QzZVnQLUXZoCJihpV
 ```

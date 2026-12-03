@@ -62,11 +62,13 @@ impl F1r3flyApi {
     }
 
     /// Pin the expected signing shard. By default the client discovers it
-    /// from the deploy node on first use. An empty string restores discovery.
+    /// from the deploy node on first use. An empty string clears the pin and
+    /// the resolved shard, so the next use discovers the shard again.
     pub fn with_shard_id(mut self, shard_id: impl Into<String>) -> Self {
         let shard_id = shard_id.into();
-        let pin = (!shard_id.is_empty()).then_some(shard_id);
-        if self.configured_shard != pin {
+        let pin = shard_id.trim();
+        let pin = (!pin.is_empty()).then(|| pin.to_string());
+        if pin.is_none() || self.configured_shard != pin {
             self.configured_shard = pin;
             self.observed_shard = Arc::default();
         }

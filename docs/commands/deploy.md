@@ -23,7 +23,7 @@ node_cli deploy -f <FILE> [OPTIONS]
 | `--phlo-limit` | | `50000`, capped by the shard | Most phlo the deploy may spend. An explicit limit above the advertised cap is rejected before signing. |
 | `--phlo-price` | | Deploy node's minimum, at least `1` | Price per phlo in the native token's base units: a decimal integer from 1 to 2^256 − 1, without leading zeros; one below the node's minimum is refused before signing |
 | `--max-phlo-price` | | none | Refuse the node's automatic price when it is above this ceiling, in base units. Cannot be combined with `--phlo-price`. |
-| `--shard-id` | | gRPC status | Shard the deploy is signed for: the node's `casper.shard-name` (env `FIREFLY_SHARD_ID`) |
+| `--shard-id` | | discovered from node | Expected signing shard: the node's `casper.shard-name` must match (env `FIREFLY_SHARD_ID`) |
 | `--expiration` | | none | Expiration timestamp (ms, Unix epoch) |
 | `--expires-in` | | none | Expiration duration (seconds from now) |
 

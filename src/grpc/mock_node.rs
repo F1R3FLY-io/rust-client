@@ -52,15 +52,20 @@ pub(crate) const PROMPT_TIP: BlockAnswer = BlockAnswer::Tip {
 #[derive(Clone, Default)]
 pub(crate) struct MockNode {
     blocks: Arc<Mutex<VecDeque<BlockAnswer>>>,
-    status: Option<StatusResponse>,
+    status: Arc<Mutex<Option<StatusResponse>>>,
     pub(crate) status_calls: Arc<AtomicUsize>,
     include_missing: Arc<Mutex<Vec<bool>>>,
 }
 
 impl MockNode {
-    pub(crate) fn with_status(mut self, response: StatusResponse) -> Self {
-        self.status = Some(response);
+    pub(crate) fn with_status(self, response: StatusResponse) -> Self {
+        self.set_status(response);
         self
+    }
+
+    /// Replace the status response served from now on.
+    pub(crate) fn set_status(&self, response: StatusResponse) {
+        *self.status.lock().unwrap() = Some(response);
     }
 
     pub(crate) fn blocks(answers: impl IntoIterator<Item = BlockAnswer>) -> Self {
@@ -139,16 +144,19 @@ impl Service<http::Request<Body>> for MockNode {
                     .server_streaming(node.next_blocks(), request)
                     .await
                 }
-                "/casper.v1.DeployService/status" => match node.status {
-                    Some(response) => {
-                        tonic::server::Grpc::new(
-                            tonic_prost::ProstCodec::<StatusResponse, ()>::default(),
-                        )
-                        .unary(StatusCall { response }, request)
-                        .await
+                "/casper.v1.DeployService/status" => {
+                    let status = node.status.lock().unwrap().clone();
+                    match status {
+                        Some(response) => {
+                            tonic::server::Grpc::new(
+                                tonic_prost::ProstCodec::<StatusResponse, ()>::default(),
+                            )
+                            .unary(StatusCall { response }, request)
+                            .await
+                        }
+                        None => tonic::Status::unimplemented("").into_http(),
                     }
-                    None => tonic::Status::unimplemented("").into_http(),
-                },
+                }
                 _ => tonic::Status::unimplemented("").into_http(),
             })
         })

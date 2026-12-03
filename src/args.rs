@@ -365,6 +365,7 @@ pub struct ConfigShowArgs {
     #[arg(long = "readonly-http", env = "FIREFLY_READONLY_HTTP_URL", value_parser = parse_endpoint)]
     pub readonly_http: Option<Endpoint>,
 
+    /// Expected shard ID; omitted means discover it from the deploy node
     #[arg(long = "shard-id", env = "FIREFLY_SHARD_ID")]
     pub shard_id: Option<String>,
 

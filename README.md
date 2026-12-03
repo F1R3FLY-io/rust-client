@@ -81,7 +81,7 @@ from here. Never reuse a key from a README against anything real.
 | `FIREFLY_CONNECT_TIMEOUT` | No | `10` | Seconds a connection may take to establish (at least 1) |
 | `FIREFLY_REQUEST_TIMEOUT` | No | `30` | Seconds a single request may take (at least 1) |
 | `FIREFLY_FINALIZATION_TIMEOUT` | No | `90` | Max seconds to wait for a deploy to finalize |
-| `FIREFLY_SHARD_ID` | No | gRPC status | Shard deploys are signed for: the node's `casper.shard-name` |
+| `FIREFLY_SHARD_ID` | No | discovered from the deploy node | Expected signing shard: the node's `casper.shard-name` |
 
 Online signing discovers the shard from the deploy endpoint's gRPC Status and reuses it on that connection. A configured shard must match the advertised value. Signing for a node that does not advertise a shard requires an explicit shard ID.
 

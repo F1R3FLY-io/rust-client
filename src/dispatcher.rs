@@ -84,6 +84,13 @@ fn suggestion(error: &Error) -> Option<&'static str> {
         Error::NodeNotReady { .. } => {
             Some("retry once the node has finished starting; if it persists, upgrade the node")
         }
+        Error::ShardNotAdvertised { .. } => {
+            Some("set --shard-id (or FIREFLY_SHARD_ID) to the node's casper.shard-name")
+        }
+        Error::ShardMismatch { .. } => {
+            Some("check --shard-id (or FIREFLY_SHARD_ID) against the node's casper.shard-name")
+        }
+        Error::ShardChanged { .. } => Some("reconnect to the deploy node before signing"),
         _ => None,
     }
 }

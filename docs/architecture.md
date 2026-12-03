@@ -67,7 +67,7 @@ Data is read AFTER finalization, not before. Reading before finalization can ret
 | `isFinalized` | is_finalized | Checks block finalization |
 | `showMainChain` | show_main_chain, tip sampling | Block queries |
 | `getBlocksByHeights` | get_blocks_by_height | Range queries, with blocks the node names but does not hold (`include_missing`) |
-| `status` | `F1r3flyApi::deploy_parameters` (deploy, deploy-and-wait, transfer, bond-validator, unbond-validator, load-test) | Minimum phlo price, shard phlo cap and native token decimals, read over the deploy connection |
+| `status` | `F1r3flyApi::prepare` (shard discovery) and `deploy_parameters` (deploy, deploy-and-wait, transfer, bond-validator, unbond-validator, load-test) | Expected shard, minimum phlo price, shard phlo cap and native token decimals, read over the deploy connection |
 
 ### HTTP (port 40403 on a node)
 
