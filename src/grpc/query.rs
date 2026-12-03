@@ -81,6 +81,15 @@ impl F1r3flyApi {
                     cost: response.cost,
                 })
             }
+            ExploratoryDeployResponseMessage::Pruned(info) => Err(Error::NodeRejected {
+                operation: "the exploratory deploy",
+                message: format!(
+                    "the node pruned the state of block {} at height {} (retention floor {})",
+                    hex::encode(info.target_block_hash),
+                    info.target_block_height,
+                    info.retention_floor
+                ),
+            }),
         }
     }
 
@@ -116,6 +125,15 @@ impl F1r3flyApi {
             Some(rho_data_response::Message::Error(error)) => {
                 Err(rejected("the getDataAtName read", &error))
             }
+            Some(rho_data_response::Message::Pruned(info)) => Err(Error::NodeRejected {
+                operation: "the getDataAtName read",
+                message: format!(
+                    "the node pruned the state of block {} at height {} (retention floor {})",
+                    hex::encode(info.target_block_hash),
+                    info.target_block_height,
+                    info.retention_floor
+                ),
+            }),
             None => Err(Error::decode("getDataAtName response", "empty message")),
         }
     }

@@ -62,8 +62,8 @@ Data is read AFTER finalization, not before. Reading before finalization can ret
 |--------|---------|-------|
 | `doDeploy` | deploy, deploy_internal | Submits deploy |
 | `propose` | propose | Creates block |
-| `exploratoryDeploy` | exploratory_deploy | Read-only execution |
-| `getDataAtName` | get_data_at_deploy_id | Reads deploy result data (non-deprecated) |
+| `exploratoryDeploy` | exploratory_deploy | Read-only execution; a target whose state was pruned is reported as a node refusal |
+| `getDataAtName` | get_data_at_deploy_id | Reads deploy result data (non-deprecated); a target whose state was pruned is reported as a node refusal |
 | `isFinalized` | is_finalized | Checks block finalization |
 | `showMainChain` | show_main_chain, tip sampling | Block queries |
 | `getBlocksByHeights` | get_blocks_by_height | Range queries, with blocks the node names but does not hold (`include_missing`) |
