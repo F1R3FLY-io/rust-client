@@ -75,7 +75,10 @@ pub fn config_show_command(
         &format!("{}s", args.transport.timeout),
         "timeout",
     );
-    row("shard id", &args.shard_id, "shard_id");
+    match &args.shard_id {
+        Some(shard) => row("shard id", shard, "shard_id"),
+        None => println!("  {:<16} discover from deploy node", "shard id"),
+    }
 
     let key_source = match &args.key.private_key_file {
         Some(path) => format!("file {}", path.display()),

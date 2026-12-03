@@ -10,6 +10,7 @@ use f1r3fly_models::casper::{BlocksQuery, BlocksQueryByHeight, LightBlockInfo};
 use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -52,10 +53,16 @@ pub(crate) const PROMPT_TIP: BlockAnswer = BlockAnswer::Tip {
 pub(crate) struct MockNode {
     blocks: Arc<Mutex<VecDeque<BlockAnswer>>>,
     status: Option<StatusResponse>,
+    pub(crate) status_calls: Arc<AtomicUsize>,
     include_missing: Arc<Mutex<Vec<bool>>>,
 }
 
 impl MockNode {
+    pub(crate) fn with_status(mut self, response: StatusResponse) -> Self {
+        self.status = Some(response);
+        self
+    }
+
     pub(crate) fn blocks(answers: impl IntoIterator<Item = BlockAnswer>) -> Self {
         MockNode {
             blocks: Arc::new(Mutex::new(answers.into_iter().collect())),
@@ -64,10 +71,7 @@ impl MockNode {
     }
 
     pub(crate) fn status(response: StatusResponse) -> Self {
-        MockNode {
-            status: Some(response),
-            ..MockNode::default()
-        }
+        MockNode::default().with_status(response)
     }
 
     /// The `include_missing` of each by-heights request received so far.
@@ -114,6 +118,9 @@ impl Service<http::Request<Body>> for MockNode {
 
     fn call(&mut self, request: http::Request<Body>) -> Self::Future {
         let node = self.clone();
+        if request.uri().path() == "/casper.v1.DeployService/status" {
+            node.status_calls.fetch_add(1, Ordering::Relaxed);
+        }
         Box::pin(async move {
             Ok(match request.uri().path() {
                 "/casper.v1.DeployService/showMainChain" => {

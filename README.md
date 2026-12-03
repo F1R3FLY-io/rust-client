@@ -81,7 +81,9 @@ from here. Never reuse a key from a README against anything real.
 | `FIREFLY_CONNECT_TIMEOUT` | No | `10` | Seconds a connection may take to establish (at least 1) |
 | `FIREFLY_REQUEST_TIMEOUT` | No | `30` | Seconds a single request may take (at least 1) |
 | `FIREFLY_FINALIZATION_TIMEOUT` | No | `90` | Max seconds to wait for a deploy to finalize |
-| `FIREFLY_SHARD_ID` | No | `root` | Shard deploys are signed for: the node's `casper.shard-name` |
+| `FIREFLY_SHARD_ID` | No | gRPC status | Shard deploys are signed for: the node's `casper.shard-name` |
+
+Online signing discovers the shard from the deploy endpoint's gRPC Status and reuses it on that connection. A configured shard must match the advertised value. Signing for a node that does not advertise a shard requires an explicit shard ID.
 
 The library's `ConnectionConfig::from_env` reads these, and fails if both key variables are set. The CLI reads the same variables as fallbacks for its flags (except `FIREFLY_FINALIZATION_TIMEOUT`), also refuses a key file together with `FIREFLY_PRIVATE_KEY`, and adds `FIREFLY_INTERNAL_GRPC_URL`, `FIREFLY_READONLY_GRPC_URL`, `FIREFLY_READONLY_HTTP_URL`, `FIREFLY_CONFIG` and `FIREFLY_PROFILE`; see [Configuration](docs/configuration.md).
 

@@ -365,8 +365,8 @@ pub struct ConfigShowArgs {
     #[arg(long = "readonly-http", env = "FIREFLY_READONLY_HTTP_URL", value_parser = parse_endpoint)]
     pub readonly_http: Option<Endpoint>,
 
-    #[arg(long = "shard-id", env = "FIREFLY_SHARD_ID", default_value = crate::deploy::DEFAULT_SHARD_ID)]
-    pub shard_id: String,
+    #[arg(long = "shard-id", env = "FIREFLY_SHARD_ID")]
+    pub shard_id: Option<String>,
 
     #[command(flatten)]
     pub transport: TransportArgs,
@@ -408,9 +408,9 @@ pub struct DeployOptionsArgs {
     #[arg(long = "max-phlo-price", conflicts_with = "phlo_price", value_parser = crate::amount::parse_price)]
     pub max_phlo_price: Option<num_bigint::BigUint>,
 
-    /// Shard the deploy is signed for: the target node's casper.shard-name
-    #[arg(long = "shard-id", env = "FIREFLY_SHARD_ID", default_value = crate::deploy::DEFAULT_SHARD_ID)]
-    pub shard_id: String,
+    /// Expected signing shard (default: discover from deploy node status)
+    #[arg(long = "shard-id", env = "FIREFLY_SHARD_ID")]
+    pub shard_id: Option<String>,
 
     /// Expiration timestamp in milliseconds (Unix epoch). Deploy becomes invalid after this time.
     /// Use 0 or omit for no expiration.

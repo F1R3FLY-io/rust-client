@@ -25,7 +25,7 @@ fn build_config(
     }
     config.finalization_timeout_secs = wait.max_wait as u32;
     config.poll_interval_secs = check_interval;
-    config.shard_id = wait.deploy.shard_id.clone();
+    config.shard_id = wait.deploy.shard_id.clone().unwrap_or_default();
     Ok(config)
 }
 
@@ -161,7 +161,7 @@ pub async fn deploy_command(args: &DeployArgs) -> CliResult {
         .node
         .api()?
         .with_signing_key(&args.key.load()?)
-        .with_shard_id(&args.deploy.shard_id);
+        .with_shard_id(args.deploy.shard_id.as_deref().unwrap_or_default());
     println!("Connecting to F1r3fly node at {}", f1r3fly_api.endpoint());
     let parameters = f1r3fly_api.deploy_parameters().await?;
     let limit = parameters.phlo_limit(args.phlo_limit, crate::deploy::DEFAULT_PHLO_LIMIT)?;

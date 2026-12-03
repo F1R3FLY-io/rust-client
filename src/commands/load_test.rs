@@ -26,7 +26,7 @@ pub async fn load_test_command(args: &LoadTestArgs) -> CliResult {
         .node
         .api()?
         .with_signing_key(&key)
-        .with_shard_id(&args.deploy.shard_id);
+        .with_shard_id(args.deploy.shard_id.as_deref().unwrap_or_default());
     let parameters = api.deploy_parameters().await?;
     let transfer_options = TransferOptions {
         flags: &args.deploy,

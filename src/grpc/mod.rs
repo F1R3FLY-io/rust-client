@@ -28,7 +28,8 @@ pub struct F1r3flyApi {
     pub(crate) signing_key: Option<SecretKey>,
     pub(crate) tip_floor: Arc<AtomicI64>,
     pub(crate) exploratory_retry_budget: Option<Duration>,
-    pub(crate) shard_id: String,
+    configured_shard: Option<String>,
+    observed_shard: Arc<OnceCell<String>>,
 }
 
 impl F1r3flyApi {
@@ -49,7 +50,8 @@ impl F1r3flyApi {
             signing_key: None,
             tip_floor: Arc::new(AtomicI64::new(TIP_FLOOR_UNSET)),
             exploratory_retry_budget: None,
-            shard_id: crate::deploy::DEFAULT_SHARD_ID.to_string(),
+            configured_shard: None,
+            observed_shard: Arc::default(),
         })
     }
 
@@ -59,10 +61,15 @@ impl F1r3flyApi {
         self
     }
 
-    /// Sign deploys for this shard: the node's `casper.shard-name`. Without
-    /// it, deploys sign [`crate::deploy::DEFAULT_SHARD_ID`].
+    /// Pin the expected signing shard. By default the client discovers it
+    /// from the deploy node on first use. An empty string restores discovery.
     pub fn with_shard_id(mut self, shard_id: impl Into<String>) -> Self {
-        self.shard_id = shard_id.into();
+        let shard_id = shard_id.into();
+        let pin = (!shard_id.is_empty()).then_some(shard_id);
+        if self.configured_shard != pin {
+            self.configured_shard = pin;
+            self.observed_shard = Arc::default();
+        }
         self
     }
 

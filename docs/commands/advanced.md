@@ -180,7 +180,7 @@ node_cli bond-validator --stake <AMOUNT> --private-key-file <PATH> [OPTIONS]
 | `--phlo-limit` | lesser of `10000000` and the shard's cap | Most phlo the bond deploy may spend; refused before signing when above the cap |
 | `--phlo-price` | Deploy node's minimum, at least `1` | Price per phlo in the native token's base units: a decimal integer from 1 to 2^256 − 1, without leading zeros; one below the node's minimum is refused before signing |
 | `--max-phlo-price` | none | Refuse the node's automatic price when it is above this ceiling, in base units. Cannot be combined with `--phlo-price`. |
-| `--shard-id` | `root` | Shard the deploy is signed for (env `FIREFLY_SHARD_ID`) |
+| `--shard-id` | gRPC status | Shard the deploy is signed for (env `FIREFLY_SHARD_ID`) |
 
 **Submit to a bonded validator.** Any other node — including a bootstrap or
 ceremony-master node, and the validator being bonded, which is not yet in the
@@ -257,7 +257,7 @@ node_cli unbond-validator --private-key-file <PATH> [OPTIONS]
 | `--phlo-limit` | lesser of `10000000` and the shard's cap | Most phlo the withdrawal deploy may spend; refused before signing when above the cap |
 | `--phlo-price` | Deploy node's minimum, at least `1` | Price per phlo in the native token's base units: a decimal integer from 1 to 2^256 − 1, without leading zeros; one below the node's minimum is refused before signing |
 | `--max-phlo-price` | none | Refuse the node's automatic price when it is above this ceiling, in base units. Cannot be combined with `--phlo-price`. |
-| `--shard-id` | `root` | Shard the deploy is signed for (env `FIREFLY_SHARD_ID`) |
+| `--shard-id` | gRPC status | Shard the deploy is signed for (env `FIREFLY_SHARD_ID`) |
 
 The same routing rule as `bond-validator` applies: submit to a bonded
 validator, or the deploy is accepted and never included.

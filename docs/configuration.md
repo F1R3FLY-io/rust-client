@@ -130,7 +130,7 @@ Profile: rgb (/home/user/.config/f1r3fly/node_cli.toml)
   ca cert          not set
   connect timeout  10s                                          (default)
   request timeout  60s                                          (profile rgb)
-  shard id         root                                         (default)
+  shard id         discover from deploy node
   signing key      FIREFLY_PRIVATE_KEY                          (environment)
   vault address    11112rf69FZUG2nDGkmb8r4nSQZbb8krBBx18QzZVnQLUXZoCJihpV
 ```

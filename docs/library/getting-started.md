@@ -150,7 +150,7 @@ re-signs them. Reading legacy JSON integers in responses does not enable the
 old transaction format.
 
 The shard a deploy is signed for is a connection setting, `shard_id` (env
-`FIREFLY_SHARD_ID`, default `root`); it must match the node's `casper.shard-name`.
+`FIREFLY_SHARD_ID`, discovered from the deploy node by default); it must match the node's `casper.shard-name`.
 
 ### Sign now, send later
 
@@ -346,7 +346,7 @@ match manager.transfer("1111recipient...", amount).await {
 | `signing_key` | required | `SigningKey` that signs deploys |
 | `finalization_timeout_secs` | `90` | Max seconds to wait for a deploy to finalize |
 | `poll_interval_secs` | `2` | Seconds between finalization status polls |
-| `shard_id` | `root` | Shard deploys are signed for: the node's `casper.shard-name` |
+| `shard_id` | gRPC status | Shard deploys are signed for: the node's `casper.shard-name` |
 
 The defaults are `connection_manager::DEFAULT_GRPC_URL` and `DEFAULT_HTTP_URL`.
 Certificate authorities for `https` endpoints are set on each `Endpoint` with

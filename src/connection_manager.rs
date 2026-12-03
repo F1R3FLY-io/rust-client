@@ -2,7 +2,7 @@
 ///
 /// Manages connections to F1r3fly nodes with connection reuse and pooling.
 /// Provides a high-level async API for deploying Rholang code and querying state.
-use crate::deploy::{DeployOptions, SignedDeploy, DEFAULT_SHARD_ID};
+use crate::deploy::{DeployOptions, SignedDeploy};
 use crate::endpoint::Endpoint;
 use crate::error::{DeployAdmissionReason, Error, Result};
 use crate::f1r3fly_api::{
@@ -96,7 +96,7 @@ pub struct ConnectionConfig {
     pub finalization_timeout_secs: u32,
     /// Seconds between finalization status polls (default: 2)
     pub poll_interval_secs: u64,
-    /// Shard deploys are signed for: the node's `casper.shard-name` (default: `root`)
+    /// Expected signing shard. The default empty string enables node discovery.
     pub shard_id: String,
 }
 
@@ -117,7 +117,7 @@ impl ConnectionConfig {
     /// - `FIREFLY_REQUEST_TIMEOUT`: Seconds one request may take
     ///   (default: [`crate::endpoint::DEFAULT_REQUEST_TIMEOUT`])
     /// - `FIREFLY_FINALIZATION_TIMEOUT`: Max seconds to wait for a deploy to finalize (default: 90)
-    /// - `FIREFLY_SHARD_ID`: Shard deploys are signed for (default: "root")
+    /// - `FIREFLY_SHARD_ID`: Expected signing shard (default: discover from node status)
     pub fn from_env() -> Result<Self> {
         refuse_removed_variables(|var| env::var_os(var).is_some())?;
         let signing_key = match (
@@ -182,7 +182,7 @@ impl ConnectionConfig {
             signing_key,
             finalization_timeout_secs: env_or("FIREFLY_FINALIZATION_TIMEOUT", 90)?,
             poll_interval_secs: 2,
-            shard_id: env_or("FIREFLY_SHARD_ID", DEFAULT_SHARD_ID.to_string())?,
+            shard_id: env_opt("FIREFLY_SHARD_ID")?.unwrap_or_default(),
         })
     }
 
@@ -195,7 +195,7 @@ impl ConnectionConfig {
             signing_key,
             finalization_timeout_secs: 90,
             poll_interval_secs: 2,
-            shard_id: DEFAULT_SHARD_ID.to_string(),
+            shard_id: String::new(),
         }
     }
 
