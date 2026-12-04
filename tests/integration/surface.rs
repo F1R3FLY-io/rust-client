@@ -29,7 +29,7 @@ pub fn trials() -> Vec<Trial> {
                 .http_at(Node::ReadOnly)
                 .run()
                 .expect_success("status")
-                .expect_contains("root");
+                .expect_contains(crate::common::SHARD);
             Ok(())
         }),
         Trial::test("surface::the_last_finalized_block_is_reported", || {

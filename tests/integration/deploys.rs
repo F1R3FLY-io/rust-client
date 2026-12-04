@@ -286,6 +286,19 @@ fn a_deploy_for_another_shard_is_refused() {
             if message.contains("not-this-shard")),
         "the refusal does not name the shard: {error}"
     );
+
+    // A client pinned to another shard refuses before it signs anything.
+    let pinned = api
+        .with_signing_key(&keys::SPARE.signing_key())
+        .with_shard_id("not-this-shard");
+    let error = rt()
+        .block_on(pinned.deploy(contracts::STDOUT_TERM, &DeployOptions::default()))
+        .expect_err("a pin for another shard must be refused before signing");
+    assert!(
+        matches!(error, node_cli::Error::ShardMismatch { ref expected, ref advertised, .. }
+            if expected == "not-this-shard" && advertised == crate::common::SHARD),
+        "the refusal does not name both shards: {error}"
+    );
 }
 
 /// A manager deploying through validator1 and reading finalization from the

@@ -84,6 +84,10 @@ fn a_joiner_bonds_and_becomes_active() {
     let bonded = bond(&keys::VALIDATOR4)
         .expect_success("bond-validator")
         .expect_contains(DEFAULT_PHLO_LIMIT)
+        .expect_contains(&format!(
+            "Signing for shard: {} (reported by the deploy node)",
+            crate::common::SHARD
+        ))
         .expect_contains("Bond");
     chain::finalized_on_read_only(&bonded);
 
