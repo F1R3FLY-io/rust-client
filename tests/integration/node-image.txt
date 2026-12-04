@@ -1,1 +1,1 @@
-f1r3flyindustries/f1r3fly-rust@sha256:07439f777c9a907de9cdbfe4b66d152cd5f921166cc846f7d39d8e360c1b9b90
+f1r3flyindustries/f1r3fly-rust@sha256:bfc74ed8fb6c715340a7488bfb9cd09f4034c72cf71744b389254e7ff3554c4c

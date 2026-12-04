@@ -257,20 +257,47 @@ fn unix_millis() -> i64 {
         .as_millis() as i64
 }
 
-/// A deploy signs its shard ID, so a node of another shard refuses it at
-/// submission.
+/// Even an offline-signed deploy for another shard is refused by the node.
 fn a_deploy_for_another_shard_is_refused() {
-    let api = F1r3flyApi::new(endpoint(Node::Validator1.grpc_endpoint()))
+    let api = F1r3flyApi::new(endpoint(Node::Validator1.grpc_endpoint())).unwrap();
+    let error = rt().block_on(async {
+        let tip = api
+            .show_main_chain(8)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|block| block.block_number)
+            .max()
+            .expect("a running chain");
+        let deploy = node_cli::UnsignedDeploy::new(
+            contracts::STDOUT_TERM,
+            &DeployOptions::default(),
+            tip,
+            "not-this-shard",
+        )
         .unwrap()
-        .with_signing_key(&keys::SPARE.signing_key())
-        .with_shard_id("not-this-shard");
-    let error = rt()
-        .block_on(api.deploy(contracts::STDOUT_TERM, &DeployOptions::default()))
-        .expect_err("a deploy for another shard should be refused");
+        .sign(keys::SPARE.signing_key().secret_key());
+        api.submit(&deploy)
+            .await
+            .expect_err("the node must refuse another shard")
+    });
     assert!(
         matches!(error, node_cli::Error::NodeRejected { ref message, .. }
             if message.contains("not-this-shard")),
         "the refusal does not name the shard: {error}"
+    );
+
+    // A client pinned to another shard refuses before it signs anything.
+    let pinned = api
+        .with_signing_key(&keys::SPARE.signing_key())
+        .with_shard_id("not-this-shard");
+    let error = rt()
+        .block_on(pinned.deploy(contracts::STDOUT_TERM, &DeployOptions::default()))
+        .expect_err("a pin for another shard must be refused before signing");
+    assert!(
+        matches!(error, node_cli::Error::ShardMismatch { ref expected, ref advertised, .. }
+            if expected == "not-this-shard" && advertised == crate::common::SHARD),
+        "the refusal does not name both shards: {error}"
     );
 }
 

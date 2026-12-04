@@ -35,10 +35,10 @@ num-bigint = "0.4"
 # F1r3fly protocol types, pinned to an f1r3node-rust dev commit. The
 # integration suite uses the matching immutable image digest. Update the node
 # source pins and tests/integration/node-image.txt together when the protocol changes.
-f1r3fly-models = { package = "models", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "aca631e2ed02f73170558fbc3194efa48b9f1876" }
-f1r3fly-shared = { package = "shared", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "aca631e2ed02f73170558fbc3194efa48b9f1876" }
-f1r3fly-crypto = { package = "crypto", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "aca631e2ed02f73170558fbc3194efa48b9f1876" }
-f1r3fly-rholang = { package = "rholang", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "aca631e2ed02f73170558fbc3194efa48b9f1876" }
+f1r3fly-models = { package = "models", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "21c50a9dd3d513a8db2e834e8fc41d026a03787f" }
+f1r3fly-shared = { package = "shared", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "21c50a9dd3d513a8db2e834e8fc41d026a03787f" }
+f1r3fly-crypto = { package = "crypto", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "21c50a9dd3d513a8db2e834e8fc41d026a03787f" }
+f1r3fly-rholang = { package = "rholang", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "21c50a9dd3d513a8db2e834e8fc41d026a03787f" }
 prost = "0.14"
 
 # gRPC

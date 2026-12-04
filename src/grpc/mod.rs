@@ -2,7 +2,10 @@
 
 mod blocks;
 mod deploy;
+#[cfg(test)]
+mod mock_node;
 pub mod query;
+mod status;
 
 use crate::endpoint::Endpoint;
 use crate::error::{Error, Result};
@@ -25,7 +28,8 @@ pub struct F1r3flyApi {
     pub(crate) signing_key: Option<SecretKey>,
     pub(crate) tip_floor: Arc<AtomicI64>,
     pub(crate) exploratory_retry_budget: Option<Duration>,
-    pub(crate) shard_id: String,
+    configured_shard: Option<String>,
+    observed_shard: Arc<OnceCell<String>>,
 }
 
 impl F1r3flyApi {
@@ -46,7 +50,8 @@ impl F1r3flyApi {
             signing_key: None,
             tip_floor: Arc::new(AtomicI64::new(TIP_FLOOR_UNSET)),
             exploratory_retry_budget: None,
-            shard_id: crate::deploy::DEFAULT_SHARD_ID.to_string(),
+            configured_shard: None,
+            observed_shard: Arc::default(),
         })
     }
 
@@ -56,11 +61,21 @@ impl F1r3flyApi {
         self
     }
 
-    /// Sign deploys for this shard: the node's `casper.shard-name`. Without
-    /// it, deploys sign [`crate::deploy::DEFAULT_SHARD_ID`].
+    /// Pin the signing shard. The deploy node's advertised shard must then be
+    /// exactly this one, so an endpoint cannot choose where a deploy is valid.
+    /// Without a pin the client signs for the shard the deploy node reports.
     pub fn with_shard_id(mut self, shard_id: impl Into<String>) -> Self {
-        self.shard_id = shard_id.into();
+        let pin = Some(shard_id.into());
+        if self.configured_shard != pin {
+            self.configured_shard = pin;
+            self.observed_shard = Arc::default();
+        }
         self
+    }
+
+    /// Whether the signing shard is pinned rather than taken from the node.
+    pub fn shard_is_pinned(&self) -> bool {
+        self.configured_shard.is_some()
     }
 
     /// Cap how long exploratory deploys may spend retrying capacity

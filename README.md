@@ -81,7 +81,9 @@ from here. Never reuse a key from a README against anything real.
 | `FIREFLY_CONNECT_TIMEOUT` | No | `10` | Seconds a connection may take to establish (at least 1) |
 | `FIREFLY_REQUEST_TIMEOUT` | No | `30` | Seconds a single request may take (at least 1) |
 | `FIREFLY_FINALIZATION_TIMEOUT` | No | `90` | Max seconds to wait for a deploy to finalize |
-| `FIREFLY_SHARD_ID` | No | `root` | Shard deploys are signed for: the node's `casper.shard-name` |
+| `FIREFLY_SHARD_ID` | No | the deploy node's shard | Pinned signing shard: the node's `casper.shard-name`; set but empty is an error |
+
+A deploy is valid only on the shard it is signed for. Without a pin, the client signs for the shard the deploy node reports over gRPC Status, prints it (`Signing for shard: … (reported by the deploy node)`) and reuses it on that connection. Pin the shard (`--shard-id`, `FIREFLY_SHARD_ID`, a profile's `shard_id`) wherever the endpoint is not fully trusted: a pinned client refuses, before signing, a node that reports any other shard, so an endpoint cannot choose where a deploy is valid. A node that does not report a shard can only be signed for with a pin.
 
 The library's `ConnectionConfig::from_env` reads these, and fails if both key variables are set. The CLI reads the same variables as fallbacks for its flags (except `FIREFLY_FINALIZATION_TIMEOUT`), also refuses a key file together with `FIREFLY_PRIVATE_KEY`, and adds `FIREFLY_INTERNAL_GRPC_URL`, `FIREFLY_READONLY_GRPC_URL`, `FIREFLY_READONLY_HTTP_URL`, `FIREFLY_CONFIG` and `FIREFLY_PROFILE`; see [Configuration](docs/configuration.md).
 
@@ -114,6 +116,6 @@ A [deploy queue (#990)](https://github.com/F1R3FLY-io/f1r3node-rust/pull/990) ca
 | `QueueNodeUnavailable` | `node_unavailable` | `UNAVAILABLE` | Yes | Wait `retry_after` and send the same deploy again |
 | `QueueStopped` | `deploy_queue_stopped` | `UNAVAILABLE` | Yes | Send the same deploy again later |
 
-`congestion` names what holds a full queue back: `Validator`, `ValidatorIdle`, `Shard` (finality trails the tip) or `Storage`. Both capacity refusals share `deploy_queue_full`, so `DeployAdmissionReason::from_code` returns `None` for that code alone. Use the typed `reason` returned by `submit` for retry decisions. Other gRPC statuses, including a plain `UNAVAILABLE` from a dropped connection and the queue's `INTERNAL` store error, stay `Error::Grpc` with an unknown outcome.
+`congestion` names what holds a full queue back: `Validator`, `ValidatorIdle`, `Shard` (finality trails the tip) or `Storage`. The client reads the gRPC `cause` metadata first. An unknown nonempty value gives `QueueFull` with no congestion detail. The client recognizes legacy refusal messages when the metadata is missing, empty or unreadable. Both capacity refusals share `deploy_queue_full`, so `DeployAdmissionReason::from_code` returns `None` for that code alone. Use the typed `reason` returned by `submit` for retry decisions. Other gRPC statuses, including a plain `UNAVAILABLE` from a dropped connection and the queue's `INTERNAL` store error, stay `Error::Grpc` with an unknown outcome.
 
 A queue's status answer adds `queue_state` and `detail` to `DeployFinalizationStatus`. A terminal `Rejected` means that the queue's validator refused the deploy when the queue released it. If the same poll finds a canonical verdict for that signature on the other endpoint, `submit_and_wait` and `deploy_and_wait` use it. Otherwise they return `Error::DeployRejected` with the queue's detail.
