@@ -10,6 +10,18 @@ use f1r3fly_models::casper::{DataAtNameByBlockQuery, ExploratoryDeployQuery};
 use f1r3fly_models::rhoapi::g_unforgeable::UnfInstance;
 use f1r3fly_models::rhoapi::{GDeployId, GUnforgeable, Par};
 
+fn state_pruned(
+    operation: &'static str,
+    info: f1r3fly_models::casper::v1::PrunedStateInfo,
+) -> Error {
+    Error::StatePruned {
+        operation,
+        block_hash: hex::encode(info.target_block_hash),
+        block_height: info.target_block_height,
+        retention_floor: info.retention_floor,
+    }
+}
+
 /// Report whether the node rejected an exploratory query because its
 /// exploratory-query capacity was occupied.
 ///
@@ -81,15 +93,9 @@ impl F1r3flyApi {
                     cost: response.cost,
                 })
             }
-            ExploratoryDeployResponseMessage::Pruned(info) => Err(Error::NodeRejected {
-                operation: "the exploratory deploy",
-                message: format!(
-                    "the node pruned the state of block {} at height {} (retention floor {})",
-                    hex::encode(info.target_block_hash),
-                    info.target_block_height,
-                    info.retention_floor
-                ),
-            }),
+            ExploratoryDeployResponseMessage::Pruned(info) => {
+                Err(state_pruned("the exploratory deploy", info))
+            }
         }
     }
 
@@ -125,15 +131,9 @@ impl F1r3flyApi {
             Some(rho_data_response::Message::Error(error)) => {
                 Err(rejected("the getDataAtName read", &error))
             }
-            Some(rho_data_response::Message::Pruned(info)) => Err(Error::NodeRejected {
-                operation: "the getDataAtName read",
-                message: format!(
-                    "the node pruned the state of block {} at height {} (retention floor {})",
-                    hex::encode(info.target_block_hash),
-                    info.target_block_height,
-                    info.retention_floor
-                ),
-            }),
+            Some(rho_data_response::Message::Pruned(info)) => {
+                Err(state_pruned("the getDataAtName read", info))
+            }
             None => Err(Error::decode("getDataAtName response", "empty message")),
         }
     }

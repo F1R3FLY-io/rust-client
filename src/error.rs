@@ -189,6 +189,18 @@ pub enum Error {
         current: String,
     },
 
+    /// The node no longer holds the state the read needs: its retention pruned
+    /// the target block's state. Another node, such as an archive, may hold it.
+    #[error(
+        "{operation} needs the state of block {block_hash} at height {block_height}, which the node pruned (retention floor {retention_floor})"
+    )]
+    StatePruned {
+        operation: &'static str,
+        block_hash: String,
+        block_height: i64,
+        retention_floor: i64,
+    },
+
     /// A system contract executed the call and answered with a rejection.
     #[error("{contract} rejected the call: {reason}")]
     ContractRejected { contract: Contract, reason: String },
