@@ -243,7 +243,10 @@ mod tests {
         answers: impl IntoIterator<Item = BlockAnswer>,
         request_timeout: Duration,
     ) -> F1r3flyApi {
-        MockNode::blocks(answers).serve(request_timeout).await
+        MockNode::blocks(answers)
+            .serve(request_timeout)
+            .await
+            .with_shard_id("mock-shard")
     }
 
     fn timed_out_after(result: Result<impl std::fmt::Debug>, timeout: Duration) {

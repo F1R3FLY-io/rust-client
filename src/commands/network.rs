@@ -1,5 +1,5 @@
 use crate::args::*;
-use crate::commands::{print_phlo_price, CliResult};
+use crate::commands::{print_phlo_price, print_signing_shard, CliResult};
 use crate::connection_manager::{ConnectionConfig, F1r3flyConnectionManager};
 use crate::f1r3fly_api::{DeployResult, ProposeResult};
 use crate::pos::{
@@ -158,16 +158,15 @@ pub async fn deploy_command(args: &DeployArgs) -> CliResult {
     println!("Code size: {} bytes", rholang_code.len());
 
     let f1r3fly_api = args
-        .node
-        .api()?
-        .with_signing_key(&args.key.load()?)
-        .with_shard_id(&args.deploy.shard_id);
+        .deploy
+        .pin_shard(args.node.api()?.with_signing_key(&args.key.load()?));
     println!("Connecting to F1r3fly node at {}", f1r3fly_api.endpoint());
     let parameters = f1r3fly_api.deploy_parameters().await?;
     let limit = parameters.phlo_limit(args.phlo_limit, crate::deploy::DEFAULT_PHLO_LIMIT)?;
     let options = args.deploy.options(limit, &parameters)?;
     println!("Using phlo limit: {}", options.phlo_limit);
     print_phlo_price(&options);
+    print_signing_shard(&f1r3fly_api).await?;
     if let Some(expiration) = options.expiration {
         println!("Deploy expiration: {expiration} ms");
     }
@@ -274,6 +273,7 @@ pub async fn bond_validator_command(args: &BondValidatorArgs) -> CliResult {
 
     let options = args.wait.deploy.options(phlo_limit, &parameters)?;
     print_phlo_price(&options);
+    print_signing_shard(manager.api()).await?;
     let result = manager.deploy_and_wait(&term, &options).await?;
 
     println!("Deploy ID: {}", result.deploy_id);
@@ -302,6 +302,7 @@ pub async fn unbond_validator_command(args: &UnbondValidatorArgs) -> CliResult {
 
     let options = args.wait.deploy.options(phlo_limit, &parameters)?;
     print_phlo_price(&options);
+    print_signing_shard(manager.api()).await?;
     let result = manager.deploy_and_wait(WITHDRAW_RHOLANG, &options).await?;
 
     println!("Deploy ID: {}", result.deploy_id);
@@ -361,6 +362,7 @@ pub async fn transfer_command(args: &TransferArgs) -> CliResult {
     let limit = parameters.phlo_limit(args.phlo_limit, crate::vault::TRANSFER_PHLO_LIMIT)?;
     let options = args.wait.deploy.options(limit, &parameters)?;
     print_phlo_price(&options);
+    print_signing_shard(manager.api()).await?;
     let result = manager.deploy_and_wait(&rholang_code, &options).await?;
 
     println!("Deploy ID: {}", result.deploy_id);
@@ -393,6 +395,7 @@ pub async fn deploy_and_wait_command(args: &DeployAndWaitArgs) -> CliResult {
     let limit = parameters.phlo_limit(args.phlo_limit, crate::deploy::DEFAULT_PHLO_LIMIT)?;
     let options = args.wait.deploy.options(limit, &parameters)?;
     print_phlo_price(&options);
+    print_signing_shard(manager.api()).await?;
     let result = manager.deploy_and_wait(&rholang_code, &options).await?;
 
     println!("Deploy ID: {}", result.deploy_id);

@@ -23,7 +23,7 @@ use crate::error::{Error, Result};
 pub const DEFAULT_PHLO_LIMIT: u64 = 50_000;
 /// Default phlo price for library callers that construct deploy options.
 pub const DEFAULT_PHLO_PRICE: u64 = 1;
-/// Shard a client signs for when it is not configured with another.
+/// Conventional root shard name, available to callers that explicitly select it.
 pub const DEFAULT_SHARD_ID: &str = "root";
 
 pub(crate) fn capped_phlo_limit(requested: Option<u64>, default: u64, cap: u64) -> Result<u64> {

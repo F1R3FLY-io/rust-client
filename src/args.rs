@@ -365,8 +365,9 @@ pub struct ConfigShowArgs {
     #[arg(long = "readonly-http", env = "FIREFLY_READONLY_HTTP_URL", value_parser = parse_endpoint)]
     pub readonly_http: Option<Endpoint>,
 
-    #[arg(long = "shard-id", env = "FIREFLY_SHARD_ID", default_value = crate::deploy::DEFAULT_SHARD_ID)]
-    pub shard_id: String,
+    /// Pinned signing shard; without one, deploys sign for the deploy node's shard
+    #[arg(long = "shard-id", env = "FIREFLY_SHARD_ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub shard_id: Option<String>,
 
     #[command(flatten)]
     pub transport: TransportArgs,
@@ -408,9 +409,10 @@ pub struct DeployOptionsArgs {
     #[arg(long = "max-phlo-price", conflicts_with = "phlo_price", value_parser = crate::amount::parse_price)]
     pub max_phlo_price: Option<num_bigint::BigUint>,
 
-    /// Shard the deploy is signed for: the target node's casper.shard-name
-    #[arg(long = "shard-id", env = "FIREFLY_SHARD_ID", default_value = crate::deploy::DEFAULT_SHARD_ID)]
-    pub shard_id: String,
+    /// Pin the signing shard: the deploy node must report exactly this one.
+    /// Default: sign for the shard the deploy node reports
+    #[arg(long = "shard-id", env = "FIREFLY_SHARD_ID", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub shard_id: Option<String>,
 
     /// Expiration timestamp in milliseconds (Unix epoch). Deploy becomes invalid after this time.
     /// Use 0 or omit for no expiration.
@@ -424,6 +426,14 @@ pub struct DeployOptionsArgs {
 }
 
 impl DeployOptionsArgs {
+    /// `api`, pinned to `--shard-id` when one is given.
+    pub fn pin_shard(&self, api: F1r3flyApi) -> F1r3flyApi {
+        match &self.shard_id {
+            Some(shard) => api.with_shard_id(shard),
+            None => api,
+        }
+    }
+
     /// The deploy options these flags describe, resolving the price from the
     /// node's status only when the caller supplied none.
     pub fn options(

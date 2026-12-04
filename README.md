@@ -81,7 +81,9 @@ from here. Never reuse a key from a README against anything real.
 | `FIREFLY_CONNECT_TIMEOUT` | No | `10` | Seconds a connection may take to establish (at least 1) |
 | `FIREFLY_REQUEST_TIMEOUT` | No | `30` | Seconds a single request may take (at least 1) |
 | `FIREFLY_FINALIZATION_TIMEOUT` | No | `90` | Max seconds to wait for a deploy to finalize |
-| `FIREFLY_SHARD_ID` | No | `root` | Shard deploys are signed for: the node's `casper.shard-name` |
+| `FIREFLY_SHARD_ID` | No | the deploy node's shard | Pinned signing shard: the node's `casper.shard-name`; set but empty is an error |
+
+A deploy is valid only on the shard it is signed for. Without a pin, the client signs for the shard the deploy node reports over gRPC Status, prints it (`Signing for shard: … (reported by the deploy node)`) and reuses it on that connection. Pin the shard (`--shard-id`, `FIREFLY_SHARD_ID`, a profile's `shard_id`) wherever the endpoint is not fully trusted: a pinned client refuses, before signing, a node that reports any other shard, so an endpoint cannot choose where a deploy is valid. A node that does not report a shard can only be signed for with a pin.
 
 The library's `ConnectionConfig::from_env` reads these, and fails if both key variables are set. The CLI reads the same variables as fallbacks for its flags (except `FIREFLY_FINALIZATION_TIMEOUT`), also refuses a key file together with `FIREFLY_PRIVATE_KEY`, and adds `FIREFLY_INTERNAL_GRPC_URL`, `FIREFLY_READONLY_GRPC_URL`, `FIREFLY_READONLY_HTTP_URL`, `FIREFLY_CONFIG` and `FIREFLY_PROFILE`; see [Configuration](docs/configuration.md).
 

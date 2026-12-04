@@ -165,6 +165,42 @@ pub enum Error {
         parameter: &'static str,
     },
 
+    /// The node does not advertise the shard its deploys must name.
+    #[error(
+        "{endpoint} advertises no shard ID; set the signing shard explicitly (--shard-id, FIREFLY_SHARD_ID, or with_shard_id)"
+    )]
+    ShardNotAdvertised { endpoint: String },
+
+    /// The node serves a different shard than the client is configured for.
+    #[error("{endpoint} reports shard {advertised:?}, but the client expects {expected:?}")]
+    ShardMismatch {
+        endpoint: String,
+        expected: String,
+        advertised: String,
+    },
+
+    /// The node's shard changed after the client resolved it.
+    #[error(
+        "{endpoint} changed shard from {previous:?} to {current:?}; create a new client before signing"
+    )]
+    ShardChanged {
+        endpoint: String,
+        previous: String,
+        current: String,
+    },
+
+    /// The node no longer holds the state the read needs: its retention pruned
+    /// the target block's state. Another node, such as an archive, may hold it.
+    #[error(
+        "{operation} needs the state of block {block_hash} at height {block_height}, which the node pruned (retention floor {retention_floor})"
+    )]
+    StatePruned {
+        operation: &'static str,
+        block_hash: String,
+        block_height: i64,
+        retention_floor: i64,
+    },
+
     /// A system contract executed the call and answered with a rejection.
     #[error("{contract} rejected the call: {reason}")]
     ContractRejected { contract: Contract, reason: String },

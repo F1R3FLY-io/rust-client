@@ -149,8 +149,13 @@ with the old price encoding are rejected; the client never rewrites or
 re-signs them. Reading legacy JSON integers in responses does not enable the
 old transaction format.
 
-The shard a deploy is signed for is a connection setting, `shard_id` (env
-`FIREFLY_SHARD_ID`, default `root`); it must match the node's `casper.shard-name`.
+A deploy is valid only on the shard it is signed for. Without a pin the client
+signs for the shard the deploy node reports, resolved on first use and shared by
+clones; `F1r3flyApi::signing_shard` returns it before anything is signed.
+`with_shard_id` (or `ConnectionConfig.shard_id`, env `FIREFLY_SHARD_ID`) pins it:
+the node must then report exactly that `casper.shard-name`, or signing fails with
+`ShardMismatch`, so an endpoint that is not fully trusted cannot choose where a
+deploy is valid.
 
 ### Sign now, send later
 
@@ -346,7 +351,7 @@ match manager.transfer("1111recipient...", amount).await {
 | `signing_key` | required | `SigningKey` that signs deploys |
 | `finalization_timeout_secs` | `90` | Max seconds to wait for a deploy to finalize |
 | `poll_interval_secs` | `2` | Seconds between finalization status polls |
-| `shard_id` | `root` | Shard deploys are signed for: the node's `casper.shard-name` |
+| `shard_id` | `None` | Pinned signing shard (`Some`), which the deploy node must report exactly; `None` signs for the shard it reports |
 
 The defaults are `connection_manager::DEFAULT_GRPC_URL` and `DEFAULT_HTTP_URL`.
 Certificate authorities for `https` endpoints are set on each `Endpoint` with

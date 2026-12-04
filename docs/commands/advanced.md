@@ -17,6 +17,7 @@ node_cli load-test --to-address <ADDR> --readonly-http <URL> --num-tests <N> --a
 | `--phlo-limit` | `500000`, capped by the shard | Most phlo each transfer deploy may spend |
 | `--phlo-price` | Deploy node's minimum, at least `1` | Price per phlo in the native token's base units; one below the node's minimum is refused before signing |
 | `--max-phlo-price` | none | Refuse the node's automatic price when it is above this ceiling, in base units. Cannot be combined with `--phlo-price`. |
+| `--shard-id` | the deploy node's shard | Pins the signing shard: the deploy node must report exactly this `casper.shard-name`, or the command fails before signing (env `FIREFLY_SHARD_ID`) |
 | `--whole-tokens`, `-d` | `false` | Treat `--amount` as whole tokens, scaled by the native token's decimals from the deploy node's gRPC status |
 | `--interval` | `10` | Seconds between deploys |
 | `--grpc` | `http://localhost:40401` | Node gRPC endpoint, with no path; deploys go here |
@@ -180,7 +181,7 @@ node_cli bond-validator --stake <AMOUNT> --private-key-file <PATH> [OPTIONS]
 | `--phlo-limit` | lesser of `10000000` and the shard's cap | Most phlo the bond deploy may spend; refused before signing when above the cap |
 | `--phlo-price` | Deploy node's minimum, at least `1` | Price per phlo in the native token's base units: a decimal integer from 1 to 2^256 − 1, without leading zeros; one below the node's minimum is refused before signing |
 | `--max-phlo-price` | none | Refuse the node's automatic price when it is above this ceiling, in base units. Cannot be combined with `--phlo-price`. |
-| `--shard-id` | `root` | Shard the deploy is signed for (env `FIREFLY_SHARD_ID`) |
+| `--shard-id` | the deploy node's shard | Pins the signing shard: the deploy node must report exactly this `casper.shard-name`, or the command fails before signing (env `FIREFLY_SHARD_ID`) |
 
 **Submit to a bonded validator.** Any other node — including a bootstrap or
 ceremony-master node, and the validator being bonded, which is not yet in the
@@ -210,6 +211,7 @@ $ node_cli bond-validator --stake 1000 --private-key-file validator.hex
 Bonding validator with stake: 1000
 Phlo limit: 10000000 (shard cap: 20000000)
 Phlo price: 1
+Signing for shard: root (reported by the deploy node)
 Deploy ID:    3045022100...
 Block hash:   a1b2c3d4...
 Total time:   25.30s
@@ -224,6 +226,7 @@ $ node_cli bond-validator --stake 1000 --private-key-file already-bonded.hex
 Bonding validator with stake: 1000
 Phlo limit: 10000000 (shard cap: 20000000)
 Phlo price: 1
+Signing for shard: root (reported by the deploy node)
 Deploy ID: 3045022100e415...
 Block hash: 63fb62fd...
 Total time: 21.14s
@@ -257,7 +260,7 @@ node_cli unbond-validator --private-key-file <PATH> [OPTIONS]
 | `--phlo-limit` | lesser of `10000000` and the shard's cap | Most phlo the withdrawal deploy may spend; refused before signing when above the cap |
 | `--phlo-price` | Deploy node's minimum, at least `1` | Price per phlo in the native token's base units: a decimal integer from 1 to 2^256 − 1, without leading zeros; one below the node's minimum is refused before signing |
 | `--max-phlo-price` | none | Refuse the node's automatic price when it is above this ceiling, in base units. Cannot be combined with `--phlo-price`. |
-| `--shard-id` | `root` | Shard the deploy is signed for (env `FIREFLY_SHARD_ID`) |
+| `--shard-id` | the deploy node's shard | Pins the signing shard: the deploy node must report exactly this `casper.shard-name`, or the command fails before signing (env `FIREFLY_SHARD_ID`) |
 
 The same routing rule as `bond-validator` applies: submit to a bonded
 validator, or the deploy is accepted and never included.
@@ -276,6 +279,7 @@ $ node_cli unbond-validator --private-key-file validator.hex
 Requesting withdrawal for validator: 0429af984ed4da1a...455f1727
 Phlo limit: 10000000 (shard cap: 20000000)
 Phlo price: 1
+Signing for shard: root (reported by the deploy node)
 Deploy ID: 3044022065871c6d...
 Block hash: b0737488...
 Total time: 23.32s

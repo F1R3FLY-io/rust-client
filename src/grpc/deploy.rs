@@ -20,7 +20,7 @@ impl F1r3flyApi {
         let tip_lookup_start = Instant::now();
         let valid_after = self.get_current_block_number_monotonic().await?;
         tracing::debug!(elapsed = ?tip_lookup_start.elapsed(), valid_after, "Tip selection");
-        UnsignedDeploy::new(term, options, valid_after, &self.shard_id)
+        UnsignedDeploy::new(term, options, valid_after, self.signing_shard().await?)
     }
 
     /// Send a signed deploy and return its ID. While the deploy's validity
