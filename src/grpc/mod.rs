@@ -61,18 +61,21 @@ impl F1r3flyApi {
         self
     }
 
-    /// Pin the expected signing shard. By default the client discovers it
-    /// from the deploy node on first use. An empty string clears the pin and
-    /// the resolved shard, so the next use discovers the shard again.
+    /// Pin the signing shard. The deploy node's advertised shard must then be
+    /// exactly this one, so an endpoint cannot choose where a deploy is valid.
+    /// Without a pin the client signs for the shard the deploy node reports.
     pub fn with_shard_id(mut self, shard_id: impl Into<String>) -> Self {
-        let shard_id = shard_id.into();
-        let pin = shard_id.trim();
-        let pin = (!pin.is_empty()).then(|| pin.to_string());
-        if pin.is_none() || self.configured_shard != pin {
+        let pin = Some(shard_id.into());
+        if self.configured_shard != pin {
             self.configured_shard = pin;
             self.observed_shard = Arc::default();
         }
         self
+    }
+
+    /// Whether the signing shard is pinned rather than taken from the node.
+    pub fn shard_is_pinned(&self) -> bool {
+        self.configured_shard.is_some()
     }
 
     /// Cap how long exploratory deploys may spend retrying capacity

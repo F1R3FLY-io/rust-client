@@ -16,6 +16,19 @@ pub(crate) fn print_phlo_price(options: &crate::deploy::DeployOptions) {
     println!("Phlo price: {}", options.phlo_price);
 }
 
+/// Show the shard a deploy will be signed for before anything is signed: an
+/// unpinned shard is whatever the deploy node reports.
+pub(crate) async fn print_signing_shard(api: &crate::f1r3fly_api::F1r3flyApi) -> CliResult {
+    let shard = api.signing_shard().await?;
+    let source = if api.shard_is_pinned() {
+        "pinned"
+    } else {
+        "reported by the deploy node"
+    };
+    println!("Signing for shard: {shard} ({source})");
+    Ok(())
+}
+
 pub mod config;
 pub mod crypto;
 pub mod dag;

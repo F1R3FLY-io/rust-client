@@ -23,6 +23,18 @@ pub const DEFAULT_GRPC_URL: &str = "http://localhost:40401";
 /// A node's own HTTP port, on this host.
 pub const DEFAULT_HTTP_URL: &str = "http://localhost:40403";
 
+/// `FIREFLY_SHARD_ID` as a shard pin. Set but empty names no shard, and is
+/// refused rather than read as "no pin".
+fn shard_pin(value: Option<String>) -> Result<Option<String>> {
+    match value {
+        Some(shard) if shard.is_empty() => Err(Error::invalid(
+            "FIREFLY_SHARD_ID",
+            "it is empty; unset it to sign for the shard the deploy node reports",
+        )),
+        pin => Ok(pin),
+    }
+}
+
 fn env_opt(var: &'static str) -> Result<Option<String>> {
     match env::var(var) {
         Ok(value) => Ok(Some(value)),
@@ -96,8 +108,9 @@ pub struct ConnectionConfig {
     pub finalization_timeout_secs: u32,
     /// Seconds between finalization status polls (default: 2)
     pub poll_interval_secs: u64,
-    /// Expected signing shard. The default empty string enables node discovery.
-    pub shard_id: String,
+    /// Pinned signing shard: the deploy node must report exactly this one.
+    /// `None` (the default) signs for the shard the deploy node reports.
+    pub shard_id: Option<String>,
 }
 
 impl ConnectionConfig {
@@ -117,7 +130,8 @@ impl ConnectionConfig {
     /// - `FIREFLY_REQUEST_TIMEOUT`: Seconds one request may take
     ///   (default: [`crate::endpoint::DEFAULT_REQUEST_TIMEOUT`])
     /// - `FIREFLY_FINALIZATION_TIMEOUT`: Max seconds to wait for a deploy to finalize (default: 90)
-    /// - `FIREFLY_SHARD_ID`: Expected signing shard (default: discover from node status)
+    /// - `FIREFLY_SHARD_ID`: Pinned signing shard (default: the shard the deploy
+    ///   node reports); set but empty is an error
     pub fn from_env() -> Result<Self> {
         refuse_removed_variables(|var| env::var_os(var).is_some())?;
         let signing_key = match (
@@ -182,7 +196,7 @@ impl ConnectionConfig {
             signing_key,
             finalization_timeout_secs: env_or("FIREFLY_FINALIZATION_TIMEOUT", 90)?,
             poll_interval_secs: 2,
-            shard_id: env_opt("FIREFLY_SHARD_ID")?.unwrap_or_default(),
+            shard_id: shard_pin(env_opt("FIREFLY_SHARD_ID")?)?,
         })
     }
 
@@ -195,7 +209,7 @@ impl ConnectionConfig {
             signing_key,
             finalization_timeout_secs: 90,
             poll_interval_secs: 2,
-            shard_id: String::new(),
+            shard_id: None,
         }
     }
 
@@ -356,9 +370,11 @@ impl F1r3flyConnectionManager {
 
     /// Create a new connection manager with explicit configuration
     pub fn new(config: ConnectionConfig) -> Result<Self> {
-        let api = F1r3flyApi::new(config.grpc.clone())?
-            .with_signing_key(&config.signing_key)
-            .with_shard_id(&config.shard_id);
+        let api = F1r3flyApi::new(config.grpc.clone())?.with_signing_key(&config.signing_key);
+        let api = match &config.shard_id {
+            Some(shard) => api.with_shard_id(shard),
+            None => api,
+        };
         let node = NodeHttp::new(config.http.clone())?;
         let observer = config.observer.clone().map(NodeHttp::new).transpose()?;
         Ok(Self {
@@ -757,6 +773,22 @@ impl F1r3flyConnectionManager {
 mod tests {
     use super::*;
     use crate::error::TransportError;
+
+    #[test]
+    fn an_empty_shard_pin_is_refused_and_an_unset_one_means_none() {
+        assert!(matches!(
+            shard_pin(Some(String::new())),
+            Err(Error::InvalidInput {
+                what: "FIREFLY_SHARD_ID",
+                ..
+            })
+        ));
+        assert_eq!(shard_pin(None).unwrap(), None);
+        assert_eq!(
+            shard_pin(Some("city-A".into())).unwrap().as_deref(),
+            Some("city-A")
+        );
+    }
 
     #[test]
     fn test_config_from_env_missing_key() {

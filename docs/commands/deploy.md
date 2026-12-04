@@ -23,7 +23,7 @@ node_cli deploy -f <FILE> [OPTIONS]
 | `--phlo-limit` | | `50000`, capped by the shard | Most phlo the deploy may spend. An explicit limit above the advertised cap is rejected before signing. |
 | `--phlo-price` | | Deploy node's minimum, at least `1` | Price per phlo in the native token's base units: a decimal integer from 1 to 2^256 − 1, without leading zeros; one below the node's minimum is refused before signing |
 | `--max-phlo-price` | | none | Refuse the node's automatic price when it is above this ceiling, in base units. Cannot be combined with `--phlo-price`. |
-| `--shard-id` | | discovered from node | Expected signing shard: the node's `casper.shard-name` must match (env `FIREFLY_SHARD_ID`) |
+| `--shard-id` | | the deploy node's shard | Pins the signing shard: the deploy node must report exactly this `casper.shard-name`, or the command fails before signing (env `FIREFLY_SHARD_ID`) |
 | `--expiration` | | none | Expiration timestamp (ms, Unix epoch) |
 | `--expires-in` | | none | Expiration duration (seconds from now) |
 
@@ -37,6 +37,7 @@ Code size: 62 bytes
 Connecting to F1r3fly node at http://localhost:40401
 Using phlo limit: 50000
 Phlo price: 1
+Signing for shard: root (reported by the deploy node)
 Deploying Rholang code...
 Deployment successful!
 Time taken: 87.58ms

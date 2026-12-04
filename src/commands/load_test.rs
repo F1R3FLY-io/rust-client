@@ -23,10 +23,8 @@ pub async fn load_test_command(args: &LoadTestArgs) -> CliResult {
     let node = args.node.node()?;
     let key = args.key.load()?;
     let api = args
-        .node
-        .api()?
-        .with_signing_key(&key)
-        .with_shard_id(args.deploy.shard_id.as_deref().unwrap_or_default());
+        .deploy
+        .pin_shard(args.node.api()?.with_signing_key(&key));
     let parameters = api.deploy_parameters().await?;
     let transfer_options = TransferOptions {
         flags: &args.deploy,
@@ -48,6 +46,7 @@ pub async fn load_test_command(args: &LoadTestArgs) -> CliResult {
     println!("Amount: {amount_dust} dust");
     println!("Phlo limit: {}", options.phlo_limit);
     crate::commands::print_phlo_price(&options);
+    crate::commands::print_signing_shard(&api).await?;
     println!("Interval: {}s", args.interval);
     println!("Check interval: {}s (fast mode)", args.check_interval);
     println!("Target: {}", args.node.grpc);

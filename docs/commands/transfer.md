@@ -23,7 +23,7 @@ node_cli transfer --to-address <ADDRESS> --amount <AMOUNT> [OPTIONS]
 | `--phlo-limit` | | `500000`, capped by the shard | Most phlo the transfer deploy may spend |
 | `--phlo-price` | | Deploy node's minimum, at least `1` | Price per phlo in the native token's base units: a decimal integer from 1 to 2^256 − 1, without leading zeros; one below the node's minimum is refused before signing |
 | `--max-phlo-price` | | none | Refuse the node's automatic price when it is above this ceiling, in base units. Cannot be combined with `--phlo-price`. |
-| `--shard-id` | | discovered from node | Expected signing shard: the node's `casper.shard-name` must match (env `FIREFLY_SHARD_ID`) |
+| `--shard-id` | | the deploy node's shard | Pins the signing shard: the deploy node must report exactly this `casper.shard-name`, or the command fails before signing (env `FIREFLY_SHARD_ID`) |
 | `--propose` | | false | Also propose a block after deploy; `--grpc` must then be the node's internal API |
 | `--max-wait` | | `300` | Max seconds to wait for finalization |
 | `--check-interval` | | `5` | Seconds between finalization status polls |

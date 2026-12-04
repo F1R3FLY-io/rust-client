@@ -24,8 +24,9 @@ impl F1r3flyApi {
         }
     }
 
+    /// The shard to sign for, given what the node advertises. Compared exactly,
+    /// as the node compares a deploy's shard with its own.
     fn resolve_shard(&self, advertised: &str) -> Result<String> {
-        let advertised = advertised.trim();
         if advertised.is_empty() {
             return self
                 .configured_shard
@@ -46,7 +47,10 @@ impl F1r3flyApi {
         Ok(advertised.to_string())
     }
 
-    pub(super) async fn signing_shard(&self) -> Result<&str> {
+    /// The shard this client signs deploys for: the pin, checked against the
+    /// deploy node, or else the shard the deploy node reports. Resolved once and
+    /// shared by clones.
+    pub async fn signing_shard(&self) -> Result<&str> {
         let shard = self
             .observed_shard
             .get_or_try_init(|| async {
@@ -71,7 +75,7 @@ impl F1r3flyApi {
     /// refuse a shard that changed since the client resolved it.
     pub async fn deploy_parameters(&self) -> Result<DeployParameters> {
         let status = self.node_status().await?;
-        let advertised = status.shard_id.trim();
+        let advertised = status.shard_id.as_str();
         if !advertised.is_empty() {
             let first = self
                 .observed_shard
@@ -190,18 +194,43 @@ mod tests {
         assert_eq!(api.signing_shard().await.unwrap(), "actual");
     }
 
+    /// A node without the status call can only be signed for with a pin.
     #[tokio::test]
-    async fn a_pin_matching_the_advertised_shard_signs_for_the_trimmed_name() {
-        let mock = MockNode::status(answering(Status {
-            shard_id: " city-A ".into(),
-            ..Default::default()
-        }));
-        let api = mock
+    async fn a_node_without_the_status_call_needs_a_pin() {
+        let api = MockNode::default()
             .serve(std::time::Duration::from_secs(2))
-            .await
-            .with_shard_id(" city-A ");
+            .await;
 
-        assert_eq!(api.signing_shard().await.unwrap(), "city-A");
+        assert!(matches!(
+            ends(api.signing_shard()).await,
+            Err(Error::ShardNotAdvertised { .. })
+        ));
+        assert_eq!(
+            ends(api.with_shard_id("legacy").signing_shard())
+                .await
+                .unwrap(),
+            "legacy"
+        );
+    }
+
+    /// The node compares a deploy's shard with its own exactly, so the client
+    /// does too: a pin differing only in whitespace is a different shard.
+    #[tokio::test]
+    async fn a_pin_is_compared_exactly() {
+        let api = node(answering(Status {
+            shard_id: "city-A".into(),
+            ..Default::default()
+        }))
+        .await;
+        assert!(!api.shard_is_pinned());
+
+        let pinned = api.clone().with_shard_id("city-A");
+        assert!(pinned.shard_is_pinned());
+        assert_eq!(pinned.signing_shard().await.unwrap(), "city-A");
+        assert!(matches!(
+            api.with_shard_id(" city-A ").signing_shard().await,
+            Err(Error::ShardMismatch { .. })
+        ));
     }
 
     #[tokio::test]
@@ -225,24 +254,6 @@ mod tests {
                 ..
             }) if previous == "city-A" && current == "city-B"
         ));
-    }
-
-    #[tokio::test]
-    async fn an_empty_pin_forgets_the_resolved_shard() {
-        let mock = MockNode::status(answering(Status {
-            shard_id: "city-A".into(),
-            ..Default::default()
-        }));
-        let api = mock.serve(std::time::Duration::from_secs(2)).await;
-        ends(api.deploy_parameters()).await.unwrap();
-
-        mock.set_status(answering(Status {
-            shard_id: "city-B".into(),
-            ..Default::default()
-        }));
-        let api = api.with_shard_id("");
-        ends(api.deploy_parameters()).await.unwrap();
-        assert_eq!(api.signing_shard().await.unwrap(), "city-B");
     }
 
     #[tokio::test]

@@ -75,9 +75,12 @@ pub fn config_show_command(
         &format!("{}s", args.transport.timeout),
         "timeout",
     );
-    match args.shard_id.as_deref().map(str::trim) {
-        Some(shard) if !shard.is_empty() => row("shard id", shard, "shard_id"),
-        _ => println!("  {:<16} discover from deploy node (default)", "shard id"),
+    match args.shard_id.as_deref() {
+        Some(shard) => row("shard id", shard, "shard_id"),
+        None => println!(
+            "  {:<16} reported by the deploy node (default; unpinned)",
+            "shard id"
+        ),
     }
 
     let key_source = match &args.key.private_key_file {
