@@ -4,6 +4,34 @@ All notable changes to the F1r3fly rust-client will be documented in this file.
 This changelog is automatically generated from conventional commits.
 
 
+## [0.3.2] - 2026-12-04
+
+### Bug Fixes
+
+- report pruned state as StatePruned with an archive-node hint
+- pin the signing shard exactly and show it before signing
+- update node pin for RUSTSEC-2026-0620 and pin-project-lite
+- build load-test options per transfer, accept 0-decimal tokens, check prices before signing
+
+### Documentation
+
+- read the node's deploy parameters before deploying
+
+### Features
+
+- discover the signing shard from the deploy node [**breaking**]
+
+### Miscellaneous
+
+- keep the node pin comment free of advisory history
+- keep 0.3.1 until the release PR
+
+### Testing
+
+- run the integration shard as it-shard so deploys exercise discovery
+- share one mock gRPC node across block and status tests
+
+
 ## [0.3.1] - 2026-11-24
 
 ### Bug Fixes
