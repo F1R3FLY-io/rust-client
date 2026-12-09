@@ -16,13 +16,28 @@
 #
 # Each published port gets a free loopback port from Docker, so nothing on the
 # host can hold it first. Find one with, for example:
-#   docker compose -p rust-client-it port validator1 40403
+#   docker compose -p rust-client-it port validator1 20403
 
 name: rust-client-it
 
 x-node: &node
   image: ${FIREFLY_NODE_IMAGE:?set by the harness in shard.env}
   user: root
+  # Ports sit below the ephemeral range (32768+), where Docker's embedded DNS
+  # listens on a random port inside each container and can take one of the
+  # node's. They are flags because the node ignores ports set in its config.
+  entrypoint:
+    - /opt/docker/bin/docker-entrypoint.sh
+    - run
+    - --data-dir=/var/lib/f1r3fly
+    - --config-file=/var/lib/f1r3fly/node.conf
+    - --allow-private-addresses
+    - --protocol-port=20400
+    - --discovery-port=20404
+    - --api-port-grpc-external=20401
+    - --api-port-grpc-internal=20402
+    - --api-port-http=20403
+    - --api-port-admin-http=20405
   networks: [shard]
   environment:
     - RUST_LOG
@@ -32,7 +47,7 @@ x-node: &node
       max-size: 50m
       max-file: "2"
 
-x-bootstrap: &bootstrap --bootstrap=rnode://${IT_BOOT_NODE_ID:?set by the harness in shard.env}@it-boot?protocol=40400&discovery=40404
+x-bootstrap: &bootstrap --bootstrap=rnode://${IT_BOOT_NODE_ID:?set by the harness in shard.env}@it-boot?protocol=20400&discovery=20404
 
 services:
   # Runs the genesis ceremony. Its key is absent from bonds.txt, so it never
@@ -41,19 +56,15 @@ services:
     <<: *node
     container_name: it-boot
     command:
-      - run
-      - --data-dir=/var/lib/f1r3fly
-      - --config-file=/var/lib/f1r3fly/node.conf
       - --host=it-boot
       - *bootstrap
-      - --allow-private-addresses
       - --required-signatures
       - "2"
       - --ceremony-master-mode
       - --heartbeat-disabled
     ports:
-      - "127.0.0.1::40402"
-      - "127.0.0.1::40403"
+      - "127.0.0.1::20402"
+      - "127.0.0.1::20403"
     volumes:
       # Every other node dials the node ID derived from this key, so the
       # bootstrap's identity is set by the harness rather than at startup.
@@ -67,16 +78,12 @@ services:
     container_name: it-validator1
     depends_on: [boot]
     command:
-      - run
-      - --data-dir=/var/lib/f1r3fly
-      - --config-file=/var/lib/f1r3fly/node.conf
       - --host=it-validator1
       - *bootstrap
-      - --allow-private-addresses
       - --genesis-validator
     ports:
-      - "127.0.0.1::40402"
-      - "127.0.0.1::40403"
+      - "127.0.0.1::20402"
+      - "127.0.0.1::20403"
     volumes:
       - ${IT_SHARD_DIR}/conf/validator1.conf:/var/lib/f1r3fly/node.conf:ro
       - ${IT_SHARD_DIR}/genesis/bonds.txt:/var/lib/f1r3fly/genesis/bonds.txt:ro
@@ -87,16 +94,12 @@ services:
     container_name: it-validator2
     depends_on: [boot]
     command:
-      - run
-      - --data-dir=/var/lib/f1r3fly
-      - --config-file=/var/lib/f1r3fly/node.conf
       - --host=it-validator2
       - *bootstrap
-      - --allow-private-addresses
       - --genesis-validator
     ports:
-      - "127.0.0.1::40402"
-      - "127.0.0.1::40403"
+      - "127.0.0.1::20402"
+      - "127.0.0.1::20403"
     volumes:
       - ${IT_SHARD_DIR}/conf/validator2.conf:/var/lib/f1r3fly/node.conf:ro
       - ${IT_SHARD_DIR}/genesis/bonds.txt:/var/lib/f1r3fly/genesis/bonds.txt:ro
@@ -107,16 +110,12 @@ services:
     container_name: it-validator3
     depends_on: [boot]
     command:
-      - run
-      - --data-dir=/var/lib/f1r3fly
-      - --config-file=/var/lib/f1r3fly/node.conf
       - --host=it-validator3
       - *bootstrap
-      - --allow-private-addresses
       - --genesis-validator
     ports:
-      - "127.0.0.1::40402"
-      - "127.0.0.1::40403"
+      - "127.0.0.1::20402"
+      - "127.0.0.1::20403"
     volumes:
       - ${IT_SHARD_DIR}/conf/validator3.conf:/var/lib/f1r3fly/node.conf:ro
       - ${IT_SHARD_DIR}/genesis/bonds.txt:/var/lib/f1r3fly/genesis/bonds.txt:ro
@@ -129,16 +128,12 @@ services:
     container_name: it-readonly
     depends_on: [boot]
     command:
-      - run
-      - --data-dir=/var/lib/f1r3fly
-      - --config-file=/var/lib/f1r3fly/node.conf
       - --host=it-readonly
       - *bootstrap
-      - --allow-private-addresses
       - --heartbeat-disabled
     ports:
-      - "127.0.0.1::40402"
-      - "127.0.0.1::40403"
+      - "127.0.0.1::20402"
+      - "127.0.0.1::20403"
     volumes:
       - ./node.conf:/var/lib/f1r3fly/node.conf:ro
       - ${IT_SHARD_DIR}/genesis/bonds.txt:/var/lib/f1r3fly/genesis/bonds.txt:ro
@@ -150,22 +145,18 @@ services:
     container_name: it-validator4
     profiles: [joiner]
     command:
-      - run
-      - --data-dir=/var/lib/f1r3fly
-      - --config-file=/var/lib/f1r3fly/node.conf
       - --host=it-validator4
       - *bootstrap
-      - --allow-private-addresses
     ports:
-      - "127.0.0.1::40402"
-      - "127.0.0.1::40403"
+      - "127.0.0.1::20402"
+      - "127.0.0.1::20403"
     volumes:
       - ${IT_SHARD_DIR}/conf/validator4.conf:/var/lib/f1r3fly/node.conf:ro
       - ${IT_SHARD_DIR}/genesis/bonds.txt:/var/lib/f1r3fly/genesis/bonds.txt:ro
       - ${IT_SHARD_DIR}/genesis/wallets.txt:/var/lib/f1r3fly/genesis/wallets.txt:ro
 
-  # Terminates TLS for validator1's gRPC (40460) and HTTP (40461) APIs, and
-  # serves the HTTP API under /node1 on 40462, with a certificate the harness
+  # Terminates TLS for validator1's gRPC (20460) and HTTP (20461) APIs, and
+  # serves the HTTP API under /node1 on 20462, with a certificate the harness
   # issues per run.
   tls-proxy:
     image: caddy:2.10-alpine
@@ -176,9 +167,9 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ${IT_SHARD_DIR}/tls:/tls:ro
     ports:
-      - "127.0.0.1::40460"
-      - "127.0.0.1::40461"
-      - "127.0.0.1::40462"
+      - "127.0.0.1::20460"
+      - "127.0.0.1::20461"
+      - "127.0.0.1::20462"
 
 networks:
   shard:

@@ -6,22 +6,22 @@
 }
 
 # gRPC
-:40460 {
+:20460 {
 	tls /tls/server.pem /tls/server.key
-	reverse_proxy h2c://validator1:40402
+	reverse_proxy h2c://validator1:20402
 }
 
 # HTTP and WebSocket
-:40461 {
+:20461 {
 	tls /tls/server.pem /tls/server.key
-	reverse_proxy validator1:40403
+	reverse_proxy validator1:20403
 }
 
 # HTTP and WebSocket under a base path, as a proxy serving several nodes would
-:40462 {
+:20462 {
 	tls /tls/server.pem /tls/server.key
 	handle_path /node1/* {
-		reverse_proxy validator1:40403
+		reverse_proxy validator1:20403
 	}
 	respond 404
 }
