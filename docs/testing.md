@@ -76,11 +76,11 @@ the whole shard uses 18 native-token decimals, including existing test groups.
 
 | Service | Role | Published container ports |
 |---|---|---|
-| `boot` | runs the genesis ceremony, absent from the bond set | gRPC 40402, HTTP 40403 |
-| `validator1..3` | genesis validators, stake 100 each | gRPC 40402, HTTP 40403 |
-| `readonly` | observer; the only node serving exploratory deploys | gRPC 40402, HTTP 40403 |
-| `validator4` | joiner, unbonded at genesis, started by the bonding tests | gRPC 40402, HTTP 40403 |
-| `tls-proxy` | Caddy (`caddy:2.10-alpine`) terminating TLS in front of validator1; 40462 serves its HTTP API under `/node1` | gRPC 40460, HTTP 40461, 40462 |
+| `boot` | runs the genesis ceremony, absent from the bond set | gRPC 20402, HTTP 20403 |
+| `validator1..3` | genesis validators, stake 100 each | gRPC 20402, HTTP 20403 |
+| `readonly` | observer; the only node serving exploratory deploys | gRPC 20402, HTTP 20403 |
+| `validator4` | joiner, unbonded at genesis, started by the bonding tests | gRPC 20402, HTTP 20403 |
+| `tls-proxy` | Caddy (`caddy:2.10-alpine`) terminating TLS in front of validator1; 20462 serves its HTTP API under `/node1` | gRPC 20460, HTTP 20461, 20462 |
 
 Every key is generated per run and none is committed: the deploying accounts'
 keys, the boot and validator keys, the bootstrap's P-256 TLS key and node ID,
@@ -94,7 +94,7 @@ topology by hand after a harness run:
 ```bash
 docker compose --env-file target/integration-shard/shard.env \
   -f tests/integration/topology/compose.yml up -d
-docker compose -p rust-client-it port validator1 40403   # validator1's HTTP API
+docker compose -p rust-client-it port validator1 20403   # validator1's HTTP API
 ```
 
 The CLI under test gets its key through `FIREFLY_PRIVATE_KEY`, and runs with
