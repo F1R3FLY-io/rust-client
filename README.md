@@ -61,6 +61,11 @@ from here. Never reuse a key from a README against anything real.
 - [Bonding a validator](docs/guides/bonding-a-validator.md) -- fund, bond, activate, unbond, payout
 
 ### Library
+
+Use `default-features = false` for the SDK without the CLI and terminal UI.
+Vault addresses, transfers and deploy signing remain available. Neither build
+requires the Rholang interpreter.
+
 - [Getting started](docs/library/getting-started.md) -- ConnectionManager API, config, examples
 - [Events](docs/library/events.md) -- WebSocket deploy finalization
 - [Architecture](docs/architecture.md) -- module structure, deploy flow, node endpoints

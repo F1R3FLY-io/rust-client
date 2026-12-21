@@ -12,6 +12,19 @@ cargo test --release
 This includes gRPC and HTTP fixtures for queue shutdown, storage failures,
 retry metadata, and a failed inclusion lookup after a refused resend.
 
+## Library build
+
+```bash
+cargo test --locked --no-default-features
+bash scripts/test-library.sh
+```
+
+Both feature configurations check vault addresses, signed deploy bytes and
+deploy IDs against fixed vectors. The script builds a separate consumer with
+only `node_cli` as a normal dependency. It checks the transitive dependency
+tree for the interpreter and CLI crates, prints the package count and runs
+the HTTP and gRPC queue fixtures on loopback.
+
 ## Deploy queue integration
 
 ```bash
