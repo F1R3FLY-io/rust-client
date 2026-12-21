@@ -159,6 +159,10 @@ deploy is valid.
 
 ### Sign now, send later
 
+`prepare` checks the sampled height against the deploy node's current window
+when the node advertises it. If you receive `Error::StaleDeployTip`, retry
+`prepare` to read fresh heights. Nothing has been signed or submitted yet.
+
 A deploy's ID is its signature, so it is known before any node sees the deploy.
 Sign it, keep the bytes, and send them as often as needed with
 `submit_and_wait`, so a deploy whose fate is unknown after a timeout or a crash

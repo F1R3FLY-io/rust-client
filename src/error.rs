@@ -48,6 +48,17 @@ pub enum Error {
         message: String,
     },
 
+    /// The sampled tip is already outside the deploy window and no current
+    /// tip could be established. Retry preparation before signing.
+    #[error(
+        "deploy tip {tip} has expired (next block at least {next_block}, lifespan {lifespan} blocks), retry preparation"
+    )]
+    StaleDeployTip {
+        tip: i64,
+        next_block: i64,
+        lifespan: i64,
+    },
+
     /// The node or the deploy queue in front of it refused the deploy without
     /// accepting it. [`DeployAdmissionReason::is_retryable`] says whether the
     /// same signed deploy can be sent again.

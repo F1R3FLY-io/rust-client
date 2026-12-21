@@ -15,12 +15,15 @@ const ALREADY_KNOWN: &str = "Deploy already known";
 
 impl F1r3flyApi {
     /// Fix a deploy's fields for signing, anchoring its validity window at the
-    /// node's current tip.
+    /// node's current tip. Retry preparation on [`Error::StaleDeployTip`].
     pub async fn prepare(&self, term: &str, options: &DeployOptions) -> Result<UnsignedDeploy> {
         let tip_lookup_start = Instant::now();
-        let valid_after = self.get_current_block_number_monotonic().await?;
+        let sampled = self.get_current_block_number_sampled().await?;
+        let status = self.signing_status().await?;
+        let shard = self.check_shard(&status.shard_id).await?;
+        let valid_after = self.select_deploy_tip(sampled, &status)?;
         tracing::debug!(elapsed = ?tip_lookup_start.elapsed(), valid_after, "Tip selection");
-        UnsignedDeploy::new(term, options, valid_after, self.signing_shard().await?)
+        UnsignedDeploy::new(term, options, valid_after, shard)
     }
 
     /// Send a signed deploy and return its ID. While the deploy's validity

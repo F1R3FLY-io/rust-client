@@ -4,7 +4,10 @@ use super::{rejected, F1r3flyApi};
 use crate::error::{Error, Result, TransportError};
 use crate::f1r3fly_api::{BlocksByHeight, MissingBlock};
 use f1r3fly_models::casper::v1::is_finalized_response::Message as IsFinalizedResponseMessage;
-use f1r3fly_models::casper::{BlocksQuery, BlocksQueryByHeight, IsFinalizedQuery, LightBlockInfo};
+use f1r3fly_models::casper::{
+    BlocksQuery, BlocksQueryByHeight, IsFinalizedQuery, LightBlockInfo, Status,
+};
+use f1r3fly_models::rust::deploy_window;
 use std::sync::atomic::Ordering;
 
 const BLOCK_SAMPLE_DEPTH: u32 = 8;
@@ -164,24 +167,21 @@ impl F1r3flyApi {
         Ok(answer)
     }
 
-    pub(crate) async fn get_current_block_number_monotonic(&self) -> Result<i64> {
-        let sampled_tip = self.get_current_block_number_sampled().await?;
-        let cached_tip = self.tip_floor.load(Ordering::Relaxed);
-        let selected_tip = if cached_tip != super::TIP_FLOOR_UNSET && sampled_tip < cached_tip {
+    pub(super) fn select_deploy_tip(&self, sampled: i64, status: &Status) -> Result<i64> {
+        let floor = self.tip_floor.load(Ordering::Relaxed);
+        if sampled < floor {
             tracing::warn!(
-                cached_tip,
-                sampled_tip,
-                "Tip sample regressed from in-memory floor. Using cached floor."
+                sampled,
+                floor,
+                "Tip sample regressed below the cached floor"
             );
-            cached_tip
-        } else {
-            sampled_tip
-        };
-        self.tip_floor.store(selected_tip, Ordering::Relaxed);
-        Ok(selected_tip)
+        }
+        let tip = checked_tip(sampled.max(floor), status)?;
+        // A concurrent preparation on a clone may already have raised the floor.
+        Ok(tip.max(self.tip_floor.fetch_max(tip, Ordering::Relaxed)))
     }
 
-    async fn get_current_block_number_sampled(&self) -> Result<i64> {
+    pub(super) async fn get_current_block_number_sampled(&self) -> Result<i64> {
         let mut best_tip: Option<i64> = None;
         let mut min_tip: Option<i64> = None;
         let mut max_tip: Option<i64> = None;
@@ -230,6 +230,43 @@ impl F1r3flyApi {
     }
 }
 
+fn checked_tip(tip: i64, status: &Status) -> Result<i64> {
+    let Some(lifespan) = status.deploy_lifespan else {
+        // Older nodes do not advertise the shard's window.
+        return Ok(tip);
+    };
+    // Status reports the next DAG block number used by admission. Finality
+    // gives only a lower bound on that number, never a replacement tip.
+    let next_block = status
+        .latest_block_number
+        .unwrap_or_default()
+        .max(status.last_finalized_block_number.saturating_add(1));
+    let is_open = |height| {
+        deploy_window::is_open(height, next_block, lifespan)
+            .map_err(|error| Error::decode("deployLifespan", error))
+    };
+    if is_open(tip)? {
+        return Ok(tip);
+    }
+    if status.latest_block_number == Some(next_block) && next_block > 0 {
+        let dag_tip = next_block - 1;
+        if is_open(dag_tip)? {
+            tracing::warn!(
+                tip,
+                dag_tip,
+                lifespan,
+                "Replacing expired tip with the DAG tip"
+            );
+            return Ok(dag_tip);
+        }
+    }
+    Err(Error::StaleDeployTip {
+        tip,
+        next_block,
+        lifespan,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,6 +275,22 @@ mod tests {
     use std::time::{Duration, Instant};
 
     const SHORT_TIMEOUT: Duration = Duration::from_millis(300);
+
+    #[test]
+    fn a_replacement_must_agree_with_finality_and_fit_the_window() {
+        for (next, finalized, lifespan) in [(150, 160, 12), (150, 90, 1)] {
+            let status = Status {
+                latest_block_number: Some(next),
+                last_finalized_block_number: finalized,
+                deploy_lifespan: Some(lifespan),
+                ..Default::default()
+            };
+            assert!(matches!(
+                checked_tip(TIP, &status),
+                Err(Error::StaleDeployTip { .. })
+            ));
+        }
+    }
 
     async fn node(
         answers: impl IntoIterator<Item = BlockAnswer>,
