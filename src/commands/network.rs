@@ -2,10 +2,12 @@ use crate::args::*;
 use crate::commands::{print_phlo_price, print_signing_shard, CliResult};
 use crate::connection_manager::{ConnectionConfig, F1r3flyConnectionManager};
 use crate::f1r3fly_api::{DeployResult, ProposeResult};
+use crate::node_http::HttpDeployStatus;
 use crate::pos::{
     build_bond_rholang, parse_pos_call_result, pos_call_phlo_limit, WITHDRAW_RHOLANG,
 };
 use crate::signing_key::SigningKey;
+use crate::{DeployOptions, DeployParameters, Endpoint};
 use std::fs;
 use std::time::Instant;
 
@@ -14,12 +16,18 @@ fn build_config(
     key: SigningKey,
     check_interval: u64,
 ) -> CliResult<ConnectionConfig> {
+    let grpc = wait.node.transport.apply(&wait.node.grpc)?;
+    config_with_grpc(wait, key, check_interval, grpc)
+}
+
+fn config_with_grpc(
+    wait: &DeployWaitArgs,
+    key: SigningKey,
+    check_interval: u64,
+    grpc: Endpoint,
+) -> CliResult<ConnectionConfig> {
     let transport = &wait.node.transport;
-    let mut config = ConnectionConfig::new(
-        transport.apply(&wait.node.grpc)?,
-        transport.apply(&wait.node.http)?,
-        key,
-    );
+    let mut config = ConnectionConfig::new(grpc, transport.apply(&wait.node.http)?, key);
     if let Some(observer) = &wait.observer {
         config = config.with_observer(transport.apply(observer)?);
     }
@@ -27,6 +35,66 @@ fn build_config(
     config.poll_interval_secs = check_interval;
     config.shard_id = wait.deploy.shard_id.clone();
     Ok(config)
+}
+
+/// Keep the HTTP signing fields and the fee quote from one status response.
+enum ContractCall {
+    Grpc(DeployParameters),
+    Http(HttpDeployStatus),
+}
+
+impl ContractCall {
+    async fn connect(
+        wait: &DeployWaitArgs,
+        key: &KeyArgs,
+        interval: u64,
+        submit_http: bool,
+    ) -> CliResult<(F1r3flyConnectionManager, Self)> {
+        if submit_http {
+            // The lazy gRPC client is unused. Apply TLS settings only to HTTP endpoints.
+            let config = config_with_grpc(wait, key.load()?, interval, wait.node.grpc.clone())?;
+            let manager = F1r3flyConnectionManager::new(config)?;
+            let status = manager
+                .http()
+                .deploy_status(wait.deploy.shard_id.as_deref())
+                .await?;
+            Ok((manager, Self::Http(status)))
+        } else {
+            let manager = connect(wait, key, interval)?;
+            let parameters = manager.api().deploy_parameters().await?;
+            Ok((manager, Self::Grpc(parameters)))
+        }
+    }
+
+    fn parameters(&self) -> &DeployParameters {
+        match self {
+            Self::Grpc(parameters) => parameters,
+            Self::Http(status) => &status.parameters,
+        }
+    }
+
+    async fn send(
+        self,
+        manager: &F1r3flyConnectionManager,
+        term: &str,
+        options: &DeployOptions,
+    ) -> CliResult<DeployResult> {
+        print_phlo_price(options);
+        match self {
+            Self::Grpc(_) => {
+                print_signing_shard(manager.api()).await?;
+                Ok(manager.deploy_and_wait(term, options).await?)
+            }
+            Self::Http(status) => {
+                super::show_signing_shard(&status.shard_id, manager.config().shard_id.is_some());
+                let deploy = status
+                    .prepare(term, options)?
+                    .sign(manager.config().signing_key.secret_key());
+                println!("Signed deploy ID: {}", deploy.id());
+                Ok(manager.submit_new_http_and_wait(&deploy).await?)
+            }
+        }
+    }
 }
 
 fn connect(
@@ -264,17 +332,16 @@ pub async fn bond_validator_command(args: &BondValidatorArgs) -> CliResult {
     println!("Bonding validator with stake: {}", args.stake);
 
     let term = build_bond_rholang(&crate::vault::parse_amount(&args.stake)?)?;
-    let manager = connect(&args.wait, &args.key, args.check_interval)?;
-    let parameters = manager.api().deploy_parameters().await?;
+    let (manager, call) =
+        ContractCall::connect(&args.wait, &args.key, args.check_interval, args.submit_http).await?;
+    let parameters = call.parameters();
     let cap = parameters.phlo_limit_cap()?;
     let phlo_limit = pos_call_phlo_limit(args.phlo_limit, cap)?;
     println!("Phlo limit: {phlo_limit} (shard cap: {cap})");
     let start = Instant::now();
 
-    let options = args.wait.deploy.options(phlo_limit, &parameters)?;
-    print_phlo_price(&options);
-    print_signing_shard(manager.api()).await?;
-    let result = manager.deploy_and_wait(&term, &options).await?;
+    let options = args.wait.deploy.options(phlo_limit, parameters)?;
+    let result = call.send(&manager, &term, &options).await?;
 
     println!("Deploy ID: {}", result.deploy_id);
     println!("Block hash: {}", result.block_hash);
@@ -291,19 +358,18 @@ pub async fn bond_validator_command(args: &BondValidatorArgs) -> CliResult {
 }
 
 pub async fn unbond_validator_command(args: &UnbondValidatorArgs) -> CliResult {
-    let manager = connect(&args.wait, &args.key, args.check_interval)?;
+    let (manager, call) =
+        ContractCall::connect(&args.wait, &args.key, args.check_interval, args.submit_http).await?;
     let public_key = manager.get_public_key_hex();
     println!("Requesting withdrawal for validator: {public_key}");
-    let parameters = manager.api().deploy_parameters().await?;
+    let parameters = call.parameters();
     let cap = parameters.phlo_limit_cap()?;
     let phlo_limit = pos_call_phlo_limit(args.phlo_limit, cap)?;
     println!("Phlo limit: {phlo_limit} (shard cap: {cap})");
     let start = Instant::now();
 
-    let options = args.wait.deploy.options(phlo_limit, &parameters)?;
-    print_phlo_price(&options);
-    print_signing_shard(manager.api()).await?;
-    let result = manager.deploy_and_wait(WITHDRAW_RHOLANG, &options).await?;
+    let options = args.wait.deploy.options(phlo_limit, parameters)?;
+    let result = call.send(&manager, WITHDRAW_RHOLANG, &options).await?;
 
     println!("Deploy ID: {}", result.deploy_id);
     println!("Block hash: {}", result.block_hash);
@@ -336,13 +402,14 @@ fn ensure_pos_call_succeeded(action: &str, result: &DeployResult) -> CliResult {
 }
 
 pub async fn transfer_command(args: &TransferArgs) -> CliResult {
-    let manager = connect(&args.wait, &args.key, args.check_interval)?;
+    validate_vault_address(&args.to_address)?;
+    let (manager, call) =
+        ContractCall::connect(&args.wait, &args.key, args.check_interval, args.submit_http).await?;
     let from_address = manager.get_address()?;
 
     validate_vault_address(&from_address)?;
-    validate_vault_address(&args.to_address)?;
 
-    let parameters = manager.api().deploy_parameters().await?;
+    let parameters = call.parameters();
     let amount_dust = if args.whole_tokens {
         crate::vault::tokens_to_dust(&args.amount, parameters.native_token_decimals)?
     } else {
@@ -360,10 +427,8 @@ pub async fn transfer_command(args: &TransferArgs) -> CliResult {
     let start = Instant::now();
 
     let limit = parameters.phlo_limit(args.phlo_limit, crate::vault::TRANSFER_PHLO_LIMIT)?;
-    let options = args.wait.deploy.options(limit, &parameters)?;
-    print_phlo_price(&options);
-    print_signing_shard(manager.api()).await?;
-    let result = manager.deploy_and_wait(&rholang_code, &options).await?;
+    let options = args.wait.deploy.options(limit, parameters)?;
+    let result = call.send(&manager, &rholang_code, &options).await?;
 
     println!("Deploy ID: {}", result.deploy_id);
     println!("Block hash: {}", result.block_hash);

@@ -54,6 +54,26 @@ execution error it reports.
 
 Data is read AFTER finalization, not before. Reading before finalization can return empty results on shards because the block may not be replayed on the validator being queried.
 
+### HTTP submission
+
+With `--submit-http`, the three PoS and vault commands use one
+`NodeHttp::deploy_status` snapshot to check the shard pin, price and limit
+and to scale whole-token amounts. The node must advertise `latestBlockNumber`,
+the number of the next DAG block. The client anchors the deploy at that
+number minus one and checks the window when `deployLifespan` is available.
+
+`NodeHttp::submit` sends the signed fields as the node's JSON `DeployRequest`
+with a decimal string for `phloPrice`. A successful reply must match the
+signature. HTTP 409 with `duplicate_deploy` also continues to finalization.
+The client never follows a redirect or retries the signed POST.
+
+Library callers can use `F1r3flyConnectionManager::submit_http_and_wait`
+for a signed PoS or vault call. It uses the same canonical finalization
+polling as gRPC submission, including the optional observer. The node that
+reports finalization serves both the execution detail and the post-state
+of the deployId channel. Both reads must succeed and the contract must
+accept the call for the CLI to report success.
+
 ## Node API Endpoints Used
 
 ### gRPC (external API, port 40401 on a node; `propose` is on the internal API, 40402)
@@ -73,12 +93,14 @@ Data is read AFTER finalization, not before. Reading before finalization can ret
 
 | Endpoint | Used by | Notes |
 |----------|---------|-------|
+| `POST /api/deploy` | `NodeHttp::submit` | Signed JSON deploy |
+| `POST /api/data-at-name-by-block-hash` | `NodeHttp::get_data_at_deploy_id` | Post-state of the finalized block, queried with `UnforgDeploy` |
 | `GET /api/deploy/{id}` | get_deploy_detail, get_deploy_block_hash | Deploy execution details |
 | `GET /api/deploy-finalization-status/{sig}` | deploy_finalization_status, wait_for_deploy_finalization | Canonical-state verdict; polled on the deploy node and the observer, if any, together |
 | `POST /api/explore-deploy` | NodeHttp::explore_deploy (fetch_pos_snapshot, epoch-rewards) | Read-only node only |
 | `GET /api/balance/{address}` | NodeHttp::balance (wallet-balance, load-test) | Read-only node only |
 | `GET /api/bond-status/{pk}` | bond-status | Bond state for a public key |
-| `GET /api/status` | status command, `unserved` diagnosis | Node identity and chain position |
+| `GET /api/status` | status command, `deploy_status`, `unserved` diagnosis | Node identity, deploy parameters and chain position |
 | `GET /metrics` | network-health | Prometheus metrics |
 
 ### WebSocket (the HTTP endpoint; `wss` for `https`)

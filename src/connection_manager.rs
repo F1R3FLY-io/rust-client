@@ -353,6 +353,11 @@ fn landed(
     }
 }
 
+enum ResultTransport {
+    Grpc,
+    Http,
+}
+
 /// Manages F1r3fly node connections with connection reuse
 #[derive(Clone)]
 pub struct F1r3flyConnectionManager {
@@ -564,7 +569,7 @@ impl F1r3flyConnectionManager {
     ) -> Result<DeployResult> {
         let deploy_id = self.api.deploy(rholang_code, options).await?;
         tracing::info!(deploy_id = %deploy_id, "Deploy submitted");
-        self.await_result(deploy_id).await
+        self.await_result(deploy_id, ResultTransport::Grpc).await
     }
 
     /// Send a deploy signed earlier, wait for canonical finalization, and read
@@ -578,7 +583,28 @@ impl F1r3flyConnectionManager {
             Err(refusal) => self.reconcile_refusal(deploy.id(), refusal).await?,
         };
         tracing::info!(deploy_id = %deploy_id, "Deploy submitted");
-        self.await_result(deploy_id).await
+        self.await_result(deploy_id, ResultTransport::Grpc).await
+    }
+
+    /// A newly signed call cannot have landed on an earlier submission.
+    #[cfg(feature = "cli")]
+    pub(crate) async fn submit_new_http_and_wait(
+        &self,
+        deploy: &SignedDeploy,
+    ) -> Result<DeployResult> {
+        let id = self.node.submit(deploy).await?;
+        self.await_result(id, ResultTransport::Http).await
+    }
+
+    /// Submit a signed PoS or vault call and read its verdict entirely over HTTP.
+    /// As with [`Self::submit_and_wait`], a refused resend may already have landed.
+    pub async fn submit_http_and_wait(&self, deploy: &SignedDeploy) -> Result<DeployResult> {
+        let deploy_id = match self.node.submit(deploy).await {
+            Ok(id) => id,
+            Err(refusal) => self.reconcile_refusal(deploy.id(), refusal).await?,
+        };
+        tracing::info!(%deploy_id, "Deploy submitted over HTTP");
+        self.await_result(deploy_id, ResultTransport::Http).await
     }
 
     async fn reconcile_refusal(&self, deploy_id: String, refusal: Error) -> Result<String> {
@@ -624,7 +650,11 @@ impl F1r3flyConnectionManager {
         landed(node, observer)
     }
 
-    async fn await_result(&self, deploy_id: String) -> Result<DeployResult> {
+    async fn await_result(
+        &self,
+        deploy_id: String,
+        transport: ResultTransport,
+    ) -> Result<DeployResult> {
         let (status, source) = self
             .await_verdict(
                 &deploy_id,
@@ -676,11 +706,24 @@ impl F1r3flyConnectionManager {
                 cause: Box::new(cause),
             }
         };
-        let data = self
-            .api
-            .get_data_at_deploy_id(&deploy_id, &block_hash)
-            .await
-            .map_err(unreadable);
+        let data = match transport {
+            ResultTransport::Grpc => {
+                self.api
+                    .get_data_at_deploy_id(&deploy_id, &block_hash)
+                    .await
+            }
+            ResultTransport::Http => self
+                .http_of(source)
+                .get_data_at_deploy_id(&deploy_id, &block_hash)
+                .await
+                .and_then(|values| {
+                    values
+                        .into_iter()
+                        .map(crate::node_http::verdict_par)
+                        .collect()
+                }),
+        }
+        .map_err(unreadable);
         let detail = match self.deploy_detail(source, &deploy_id).await {
             Ok(Some(detail)) => Ok(detail),
             Ok(None) => Err(unreadable(Error::decode(

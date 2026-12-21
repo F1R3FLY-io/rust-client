@@ -118,7 +118,7 @@ impl F1r3flyApi {
         }
     }
 
-    fn extract_deploy_id(result: &str) -> Result<String> {
+    pub(crate) fn extract_deploy_id(result: &str) -> Result<String> {
         let cleaned = result.trim();
         if let Some(id) = cleaned.strip_prefix("Success! DeployId is: ") {
             Ok(id.trim().to_string())

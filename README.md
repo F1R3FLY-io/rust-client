@@ -83,11 +83,28 @@ from here. Never reuse a key from a README against anything real.
 | `FIREFLY_FINALIZATION_TIMEOUT` | No | `90` | Max seconds to wait for a deploy to finalize |
 | `FIREFLY_SHARD_ID` | No | the deploy node's shard | Pinned signing shard: the node's `casper.shard-name`; set but empty is an error |
 
-A deploy is valid only on the shard it is signed for. Without a pin, the client signs for the shard the deploy node reports over gRPC Status, prints it (`Signing for shard: … (reported by the deploy node)`) and reuses it on that connection. Pin the shard (`--shard-id`, `FIREFLY_SHARD_ID`, a profile's `shard_id`) wherever the endpoint is not fully trusted: a pinned client refuses, before signing, a node that reports any other shard, so an endpoint cannot choose where a deploy is valid. A node that does not report a shard can only be signed for with a pin.
+A deploy is valid only on the shard it is signed for. Without a pin, the client signs for the shard the deploy node reports over the selected transport, prints it (`Signing for shard: … (reported by the deploy node)`) and reuses it on that connection. Pin the shard (`--shard-id`, `FIREFLY_SHARD_ID`, a profile's `shard_id`) wherever the endpoint is not fully trusted: a pinned client refuses, before signing, a node that reports any other shard, so an endpoint cannot choose where a deploy is valid. A node that does not report a shard can only be signed for with a pin.
 
 The library's `ConnectionConfig::from_env` reads these, and fails if both key variables are set. The CLI reads the same variables as fallbacks for its flags (except `FIREFLY_FINALIZATION_TIMEOUT`), also refuses a key file together with `FIREFLY_PRIVATE_KEY`, and adds `FIREFLY_INTERNAL_GRPC_URL`, `FIREFLY_READONLY_GRPC_URL`, `FIREFLY_READONLY_HTTP_URL`, `FIREFLY_CONFIG` and `FIREFLY_PROFILE`; see [Configuration](docs/configuration.md).
 
 An unset variable takes its default; a set but malformed one, such as a URL without an `http` or `https` scheme, is an error. So is `FIREFLY_CA_CERT` with any `http://` endpoint, and any removed variable (`FIREFLY_HOST`, `FIREFLY_GRPC_PORT`, `FIREFLY_HTTP_PORT`, `FIREFLY_OBSERVER_HOST`, `FIREFLY_OBSERVER_GRPC_PORT`, `FIREFLY_OBSERVER_HTTP_PORT`); the error names its replacement.
+
+## Deploy through an HTTP gateway
+
+Use `--submit-http` with `bond-validator`, `unbond-validator` or `transfer`
+when the gateway exposes only a bonded validator's HTTP API. The default
+submission transport remains gRPC.
+
+```bash
+node_cli bond-validator --stake 1000 --private-key-file validator.hex \
+  --submit-http --http https://gateway.example/node --shard-id root
+```
+
+The client reads the shard, fees, native token decimals and next block number
+from `/api/status`. It submits the signed deploy once and reads the contract
+verdict after finalization. A timeout can leave the outcome unknown. Check the
+printed signed ID with `deploy-status` before deciding whether to submit again.
+See the [HTTP deploy flow](docs/architecture.md#http-submission) for required routes.
 
 ## Deploy admission refusals
 
