@@ -24,27 +24,12 @@ impl F1r3flyApi {
         }
     }
 
-    /// The shard to sign for, given what the node advertises. Compared exactly,
-    /// as the node compares a deploy's shard with its own.
     fn resolve_shard(&self, advertised: &str) -> Result<String> {
-        if advertised.is_empty() {
-            return self
-                .configured_shard
-                .clone()
-                .ok_or_else(|| Error::ShardNotAdvertised {
-                    endpoint: self.endpoint().to_string(),
-                });
-        }
-        if let Some(expected) = &self.configured_shard {
-            if expected != advertised {
-                return Err(Error::ShardMismatch {
-                    endpoint: self.endpoint().to_string(),
-                    expected: expected.clone(),
-                    advertised: advertised.to_string(),
-                });
-            }
-        }
-        Ok(advertised.to_string())
+        crate::deploy::resolve_shard(
+            &self.endpoint().to_string(),
+            self.configured_shard.as_deref(),
+            advertised,
+        )
     }
 
     pub(super) async fn signing_status(&self) -> Result<Status> {

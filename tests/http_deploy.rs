@@ -10,7 +10,7 @@ use axum::{
 use f1r3fly_models::rust::deploy_request::DeployRequest;
 use node_cli::{
     ConnectionConfig, DeployAdmissionReason, DeployOptions, Endpoint, Error,
-    F1r3flyConnectionManager, SignedDeploy, SigningKey, UnsignedDeploy,
+    F1r3flyConnectionManager, QueueCongestion, SignedDeploy, SigningKey, UnsignedDeploy,
 };
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -61,6 +61,16 @@ async fn answer(State(node): State<Node>, method: Method, uri: Uri, body: Bytes)
                     .into_response(),
                 Some((408, _)) => std::future::pending().await,
                 Some((200, _)) => Json("another deploy").into_response(),
+                Some((code, "deploy_queue_full")) => (
+                    StatusCode::from_u16(code).unwrap(),
+                    [("retry-after", "12")],
+                    Json(json!({
+                        "error":"deploy_queue_full",
+                        "message":"deploy queue is full: the validator is taking fewer deploys than arrive",
+                        "cause":"validator"
+                    })),
+                )
+                    .into_response(),
                 Some((code, error)) => reply((code, json!({"error":error,"message":"refused"}))),
                 None => Json(format!("Success!\nDeployId is: {id}")).into_response(),
             }
@@ -174,7 +184,8 @@ impl Node {
 async fn unusable_status_cannot_supply_a_signing_height_or_price() {
     for (field, value) in [
         ("latestBlockNumber", Value::Null),
-        ("latestBlockNumber", json!(8)),
+        ("latestBlockNumber", json!(0)),
+        ("deployLifespan", Value::Null),
         ("deployLifespan", json!(1)),
         ("maxPhloLimit", json!(-1)),
         ("minPhloPrice", json!("1.5")),
@@ -356,6 +367,33 @@ async fn each_http_refusal_preserves_its_meaning_and_never_resubmits() {
         }
         assert_eq!(node.posts.lock().unwrap().len(), 1);
     }
+}
+
+#[tokio::test]
+async fn a_full_deploy_queue_keeps_its_cause_and_wait() {
+    let node = Node {
+        refusal: Some((503, "deploy_queue_full")),
+        ..Default::default()
+    };
+    let error = node
+        .serve()
+        .await
+        .http()
+        .submit(&signed())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            Error::DeployAdmissionRefused {
+                reason: DeployAdmissionReason::QueueFull,
+                congestion: Some(QueueCongestion::Validator),
+                retry_after: Some(wait),
+                ..
+            } if wait == Duration::from_secs(12)
+        ),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]

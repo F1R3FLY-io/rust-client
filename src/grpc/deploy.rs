@@ -2,11 +2,11 @@
 
 use super::F1r3flyApi;
 use crate::deploy::{DeployOptions, SignedDeploy, UnsignedDeploy};
-use crate::error::{DeployAdmissionReason, Error, QueueCongestion, Result};
+use crate::error::{retry_after_secs, DeployAdmissionReason, Error, Result};
 use f1r3fly_models::casper::v1::deploy_response::Message as DeployResponseMessage;
 use f1r3fly_models::casper::v1::propose_response::Message as ProposeResponseMessage;
 use f1r3fly_models::casper::ProposeQuery;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::f1r3fly_api::ProposeResult;
 
@@ -185,89 +185,43 @@ fn deploy_refusal(deploy_id: &str, messages: &[String]) -> Error {
 /// empty or unreadable metadata falls back to matching the refusal message.
 /// Other statuses can leave the deploy outcome unknown.
 fn queue_refusal(deploy_id: &str, status: &tonic::Status) -> Option<Error> {
-    use DeployAdmissionReason::{DeployerShareFull, QueueFull, QueueNodeUnavailable, QueueStopped};
+    use DeployAdmissionReason::{QueueNodeUnavailable, QueueStopped};
 
-    const CAUSE_DEPLOYER_SHARE: &str = "deployer_share";
-    const CAUSE_VALIDATOR: &str = "validator";
-    const CAUSE_VALIDATOR_IDLE: &str = "validator_idle";
-    const CAUSE_SHARD: &str = "shard";
-    const CAUSE_STORAGE: &str = "storage";
-    const SHARE_FULL: &str = "deploy queue is full for this deployer";
-    const QUEUE_FULL: &str = "deploy queue is full:";
     const NODE_UNAVAILABLE: &str = "deploy queue is not connected to its node";
     const STOPPED: &str = "deploy queue is shutting down";
 
+    let metadata = |key| {
+        status
+            .metadata()
+            .get(key)
+            .and_then(|value| value.to_str().ok())
+    };
     let message = status.message();
     let (reason, congestion) = match status.code() {
-        tonic::Code::ResourceExhausted => {
-            let cause = status
-                .metadata()
-                .get("cause")
-                .and_then(|value| value.to_str().ok())
-                .filter(|value| !value.is_empty());
-            if let Some(cause) = cause {
-                match cause {
-                    CAUSE_DEPLOYER_SHARE => (DeployerShareFull, None),
-                    CAUSE_VALIDATOR => (QueueFull, Some(QueueCongestion::Validator)),
-                    CAUSE_VALIDATOR_IDLE => (QueueFull, Some(QueueCongestion::ValidatorIdle)),
-                    CAUSE_SHARD => (QueueFull, Some(QueueCongestion::Shard)),
-                    CAUSE_STORAGE => (QueueFull, Some(QueueCongestion::Storage)),
-                    _ => (QueueFull, None),
-                }
-            } else if message.starts_with(SHARE_FULL) {
-                (DeployerShareFull, None)
-            } else if let Some(detail) = message.strip_prefix(QUEUE_FULL) {
-                (QueueFull, queue_congestion(detail))
-            } else {
-                return None;
-            }
-        }
+        tonic::Code::ResourceExhausted => DeployAdmissionReason::queue_capacity(
+            metadata("cause").filter(|cause| !cause.is_empty()),
+            message,
+        )?,
         tonic::Code::Unavailable if message.starts_with(NODE_UNAVAILABLE) => {
             (QueueNodeUnavailable, None)
         }
         tonic::Code::Unavailable if message.starts_with(STOPPED) => (QueueStopped, None),
         _ => return None,
     };
-    let retry_after = status
-        .metadata()
-        .get("retry-after")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|secs| secs.trim().parse::<u64>().ok())
-        .map(Duration::from_secs);
     Some(Error::DeployAdmissionRefused {
         deploy_id: deploy_id.to_string(),
         reason,
         message: message.to_string(),
-        retry_after,
+        retry_after: metadata("retry-after").and_then(retry_after_secs),
         congestion,
     })
-}
-
-/// The cause a full queue names right after its `deploy queue is full:` prefix.
-fn queue_congestion(cause: &str) -> Option<QueueCongestion> {
-    let cause = cause.trim_start();
-    [
-        (
-            "the validator has created no block",
-            QueueCongestion::ValidatorIdle,
-        ),
-        (
-            "the validator is taking fewer deploys",
-            QueueCongestion::Validator,
-        ),
-        ("the shard's finality", QueueCongestion::Shard),
-        (
-            "the signed deploys the queue holds",
-            QueueCongestion::Storage,
-        ),
-    ]
-    .into_iter()
-    .find_map(|(prefix, congestion)| cause.starts_with(prefix).then_some(congestion))
 }
 
 #[cfg(test)]
 mod admission_tests {
     use super::*;
+    use crate::error::QueueCongestion;
+    use std::time::Duration;
 
     fn with_retry_after(mut status: tonic::Status, secs: &str) -> tonic::Status {
         status

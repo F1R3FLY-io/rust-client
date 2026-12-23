@@ -57,10 +57,10 @@ Data is read AFTER finalization, not before. Reading before finalization can ret
 ### HTTP submission
 
 With `--submit-http`, the three PoS and vault commands use one
-`NodeHttp::deploy_status` snapshot to check the shard pin, price and limit
-and to scale whole-token amounts. The node must advertise `latestBlockNumber`,
-the number of the next DAG block. The client anchors the deploy at that
-number minus one and checks the window when `deployLifespan` is available.
+`NodeHttp::deploy_status` snapshot for the shard pin, the price and limit the
+command checks, and whole-token scaling. The node must advertise
+`latestBlockNumber`, the number of the next DAG block, and `deployLifespan`.
+The client anchors the deploy at the DAG tip, as gRPC preparation does.
 
 `NodeHttp::submit` sends the signed fields as the node's JSON `DeployRequest`
 with a decimal string for `phloPrice`. A successful reply must match the

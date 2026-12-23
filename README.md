@@ -113,7 +113,7 @@ See the [HTTP deploy flow](docs/architecture.md#http-submission) for required ro
 
 ## Deploy admission refusals
 
-For nodes with [bounded admission (#789)](https://github.com/F1R3FLY-io/f1r3node-rust/pull/789), `submit` returns `Error::DeployAdmissionRefused` with the original signed deploy ID when the gRPC service-error message starts with one of these codes. The node did not accept the deploy.
+For nodes with [bounded admission (#789)](https://github.com/F1R3FLY-io/f1r3node-rust/pull/789), `submit` returns `Error::DeployAdmissionRefused` with the original signed deploy ID when the gRPC service-error message starts with one of these codes, or, with `--submit-http` (`NodeHttp::submit`), when the HTTP error body's `error` is one of them. The node did not accept the deploy.
 
 | Reason | Code | `is_retryable()` | Meaning |
 |---|---|---|---|
@@ -138,6 +138,6 @@ A [deploy queue (#990)](https://github.com/F1R3FLY-io/f1r3node-rust/pull/990) ca
 | `QueueNodeUnavailable` | `node_unavailable` | `UNAVAILABLE` | Yes | Wait `retry_after` and send the same deploy again |
 | `QueueStopped` | `deploy_queue_stopped` | `UNAVAILABLE` | Yes | Send the same deploy again later |
 
-`congestion` names what holds a full queue back: `Validator`, `ValidatorIdle`, `Shard` (finality trails the tip) or `Storage`. The client reads the gRPC `cause` metadata first. An unknown nonempty value gives `QueueFull` with no congestion detail. The client recognizes legacy refusal messages when the metadata is missing, empty or unreadable. Both capacity refusals share `deploy_queue_full`, so `DeployAdmissionReason::from_code` returns `None` for that code alone. Use the typed `reason` returned by `submit` for retry decisions. Other gRPC statuses, including a plain `UNAVAILABLE` from a dropped connection and the queue's `INTERNAL` store error, stay `Error::Grpc` with an unknown outcome.
+`congestion` names what holds a full queue back: `Validator`, `ValidatorIdle`, `Shard` (finality trails the tip) or `Storage`. The client reads the gRPC `cause` metadata first. An unknown nonempty value gives `QueueFull` with no congestion detail. The client recognizes legacy refusal messages when the metadata is missing, empty or unreadable. Both capacity refusals share `deploy_queue_full`, so `DeployAdmissionReason::from_code` returns `None` for that code alone. Use the typed `reason` returned by `submit` for retry decisions. Over HTTP the queue sends the same refusals as error bodies (`deploy_queue_full` with HTTP 503 and a `cause` field, `node_unavailable`, `deploy_queue_stopped`) and the wait as a `Retry-After` header, and `NodeHttp::submit` returns the same `Error::DeployAdmissionRefused`. Other gRPC statuses, including a plain `UNAVAILABLE` from a dropped connection and the queue's `INTERNAL` store error, stay `Error::Grpc` with an unknown outcome.
 
 A queue's status answer adds `queue_state` and `detail` to `DeployFinalizationStatus`. A terminal `Rejected` means that the queue's validator refused the deploy when the queue released it. If the same poll finds a canonical verdict for that signature on the other endpoint, `submit_and_wait` and `deploy_and_wait` use it. Otherwise they return `Error::DeployRejected` with the queue's detail.

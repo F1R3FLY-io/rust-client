@@ -1,15 +1,16 @@
 //! HTTP deployment and post-state reads for PoS and vault calls.
 
 use super::NodeHttp;
+use crate::deploy::{deploy_tip, resolve_shard};
 use crate::f1r3fly_api::deserialize_phlo_price;
-use crate::utils::http::{http_error, json, send};
+use crate::utils::http::{http_error, json, refusal, send, Refusal};
 use crate::{
     DeployAdmissionReason, DeployOptions, DeployParameters, Error, ExploratoryValues, F1r3flyApi,
     Result, RhoValue, SignedDeploy, UnsignedDeploy,
 };
 use f1r3fly_models::rhoapi::{expr::ExprInstance, ETuple, Expr, Par};
 use f1r3fly_models::rust::casper::protocol::casper_message::DeployData;
-use f1r3fly_models::rust::{deploy_request::DeployRequest, deploy_window};
+use f1r3fly_models::rust::deploy_request::DeployRequest;
 use serde::Deserialize;
 
 /// One HTTP status snapshot for preparing a deploy. Fetch a fresh one for each call.
@@ -20,18 +21,8 @@ pub struct HttpDeployStatus {
 }
 
 impl HttpDeployStatus {
-    /// Check explicit fees against the same snapshot used for the height and shard.
+    /// Fix a deploy's fields for signing at this snapshot's shard and height.
     pub fn prepare(&self, term: &str, options: &DeployOptions) -> Result<UnsignedDeploy> {
-        if self
-            .parameters
-            .min_phlo_price
-            .as_ref()
-            .is_some_and(|min| options.phlo_price < *min)
-        {
-            return Err(Error::invalid("phlo price", "below the node's minimum"));
-        }
-        self.parameters
-            .phlo_limit(Some(options.phlo_limit), options.phlo_limit)?;
         UnsignedDeploy::new(term, options, self.tip, &self.shard_id)
     }
 }
@@ -47,7 +38,6 @@ struct Status {
     native_token_decimals: u32,
     latest_block_number: Option<i64>,
     deploy_lifespan: Option<i64>,
-    last_finalized_block_number: Option<i64>,
 }
 
 impl NodeHttp {
@@ -56,45 +46,18 @@ impl NodeHttp {
         let endpoint = self.endpoint.to_string();
         let status: Status = serde_json::from_value(self.get_json("/api/status").await?)
             .map_err(|error| Error::decode("deploy status", error))?;
-        let shard_id = match pin {
-            Some("") => return Err(Error::invalid("shard ID", "empty pin")),
-            Some(expected) if !status.shard_id.is_empty() && expected != status.shard_id => {
-                return Err(Error::ShardMismatch {
-                    endpoint,
-                    expected: expected.to_owned(),
-                    advertised: status.shard_id,
-                });
-            }
-            Some(expected) => expected.to_owned(),
-            None if status.shard_id.is_empty() => {
-                return Err(Error::ShardNotAdvertised { endpoint })
-            }
-            None => status.shard_id,
+        let shard_id = resolve_shard(&endpoint, pin, &status.shard_id)?;
+        let not_ready = |parameter| Error::NodeNotReady {
+            endpoint: endpoint.clone(),
+            parameter,
         };
         let next = status
             .latest_block_number
-            .ok_or_else(|| Error::NodeNotReady {
-                endpoint: endpoint.clone(),
-                parameter: "latestBlockNumber",
-            })?;
-        if next <= 0
-            || status
-                .last_finalized_block_number
-                .is_some_and(|height| height >= next)
-        {
-            return Err(Error::decode("latestBlockNumber", next));
-        }
-        let tip = next - 1;
-        if let Some(lifespan) = status.deploy_lifespan {
-            if !deploy_window::is_open(tip, next, lifespan)
-                .map_err(|e| Error::decode("deployLifespan", e))?
-            {
-                return Err(Error::decode(
-                    "deployLifespan",
-                    "no open window at the DAG tip",
-                ));
-            }
-        }
+            .ok_or_else(|| not_ready("latestBlockNumber"))?;
+        let lifespan = status
+            .deploy_lifespan
+            .ok_or_else(|| not_ready("deployLifespan"))?;
+        let tip = deploy_tip(next, lifespan)?;
         let max_phlo_limit = match status.max_phlo_limit {
             Some(cap) if cap <= 0 => return Err(Error::decode("maxPhloLimit", cap)),
             cap => cap.map(|n| n as u64),
@@ -128,7 +91,7 @@ impl NodeHttp {
             .map_err(|e| Error::invalid("HTTP client", e))?;
         let response = send(client.post(&url).json(&request), &url).await?;
         if !response.status().is_success() {
-            return submission_error(id, http_error(response, &url).await);
+            return submission_error(id, refusal(response, &url).await);
         }
         let reply: String = json(response, &url, "deploy response").await?;
         let answered = F1r3flyApi::extract_deploy_id(&reply)?;
@@ -166,7 +129,12 @@ impl NodeHttp {
     }
 }
 
-fn submission_error(id: String, error: Error) -> Result<String> {
+fn submission_error(id: String, refusal: Refusal) -> Result<String> {
+    let Refusal {
+        error,
+        cause,
+        retry_after,
+    } = refusal;
     let Error::Http {
         status,
         code: Some(code),
@@ -179,13 +147,22 @@ fn submission_error(id: String, error: Error) -> Result<String> {
     if *status == 409 && code == "duplicate_deploy" {
         return Ok(id);
     }
-    if let Some(reason) = DeployAdmissionReason::from_code(code) {
+    let admission = if code == DeployAdmissionReason::QueueFull.code() {
+        // The code alone names a capacity refusal; the cause says which.
+        Some(
+            DeployAdmissionReason::queue_capacity(cause.as_deref(), message)
+                .unwrap_or((DeployAdmissionReason::QueueFull, None)),
+        )
+    } else {
+        DeployAdmissionReason::from_code(code).map(|reason| (reason, None))
+    };
+    if let Some((reason, congestion)) = admission {
         return Err(Error::DeployAdmissionRefused {
             deploy_id: id,
             reason,
             message: message.clone(),
-            retry_after: None,
-            congestion: None,
+            retry_after,
+            congestion,
         });
     }
     match code.as_str() {
