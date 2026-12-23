@@ -200,6 +200,7 @@ fn signing_matches_the_vectors_shared_with_the_wallet_sdk() {
         stored.deployer = hex::decode(text("publicKey")).unwrap().into();
         stored.sig_algorithm = "secp256k1".into();
         stored.language = "rholang".into();
+        assert_eq!(signed.to_bytes(), stored.encode_to_vec(), "{data}");
         SignedDeploy::from_bytes(&stored.encode_to_vec()).expect("client verifies the vector");
         DeployData::from_proto(stored).expect("node verifies the vector");
     }

@@ -38,7 +38,6 @@ num-bigint = "0.4"
 f1r3fly-models = { package = "models", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "21c50a9dd3d513a8db2e834e8fc41d026a03787f" }
 f1r3fly-shared = { package = "shared", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "21c50a9dd3d513a8db2e834e8fc41d026a03787f" }
 f1r3fly-crypto = { package = "crypto", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "21c50a9dd3d513a8db2e834e8fc41d026a03787f" }
-f1r3fly-rholang = { package = "rholang", git = "https://github.com/F1R3FLY-io/f1r3node-rust.git", rev = "21c50a9dd3d513a8db2e834e8fc41d026a03787f" }
 prost = "0.14"
 
 # gRPC
