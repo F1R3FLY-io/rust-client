@@ -67,7 +67,7 @@ Data is read AFTER finalization, not before. Reading before finalization can ret
 | `isFinalized` | is_finalized | Checks block finalization |
 | `showMainChain` | show_main_chain, tip sampling | Block queries |
 | `getBlocksByHeights` | get_blocks_by_height | Range queries, with blocks the node names but does not hold (`include_missing`) |
-| `status` | `F1r3flyApi::prepare` (shard discovery) and `deploy_parameters` (deploy, deploy-and-wait, transfer, bond-validator, unbond-validator, load-test) | Expected shard, minimum phlo price, shard phlo cap and native token decimals, read over the deploy connection |
+| `status` | `F1r3flyApi::prepare` and `deploy_parameters` | Signing shard, deploy window, DAG height, finalization height, minimum phlo price, shard phlo cap and native token decimals, read over the deploy connection |
 
 ### HTTP (port 40403 on a node)
 
@@ -89,15 +89,18 @@ Data is read AFTER finalization, not before. Reading before finalization can ret
 
 ## Tip Sampling
 
-The deploy flow needs the current block number to set `valid_after_block_number` (VABN). Stale chain tips cause "Block 50" errors where deploys are rejected as too old.
+To choose `validAfterBlockNumber`, `prepare` samples `showMainChain(depth=8)`
+twice, 50 ms apart. At least one sample must return a block. The candidate is
+the highest sampled height or the client's shared floor, whichever is higher.
 
-`get_current_block_number_monotonic()` addresses this:
-1. Samples `show_main_chain(depth=8)` twice with 50ms delay
-2. Takes the max block number across samples
-3. Caches the result in `tip_floor` (AtomicI64) to prevent regression
-4. If a new sample is lower than the cached floor, uses the floor
-
-This prevents a scenario where a node temporarily returns a stale tip.
+Each preparation reads fresh gRPC `Status` from the deploy connection and
+checks the signing shard. The node's `latestBlockNumber` is the **next** block
+number, the reference admission checks a deploy's window against. When the
+node reports it with `deployLifespan`, the client raises the candidate to the
+DAG tip (`latestBlockNumber - 1`), so a stale sample never shortens the
+deploy's window. A lifespan below 2 leaves no block open and is an error.
+Clones share the resulting floor. A node that reports no pacing fields keeps
+the sample and floor behavior.
 
 ## Event Types (from f1r3fly-shared)
 

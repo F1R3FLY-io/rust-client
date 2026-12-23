@@ -4,7 +4,9 @@ use super::{rejected, F1r3flyApi};
 use crate::error::{Error, Result, TransportError};
 use crate::f1r3fly_api::{BlocksByHeight, MissingBlock};
 use f1r3fly_models::casper::v1::is_finalized_response::Message as IsFinalizedResponseMessage;
-use f1r3fly_models::casper::{BlocksQuery, BlocksQueryByHeight, IsFinalizedQuery, LightBlockInfo};
+use f1r3fly_models::casper::{
+    BlocksQuery, BlocksQueryByHeight, IsFinalizedQuery, LightBlockInfo, Status,
+};
 use std::sync::atomic::Ordering;
 
 const BLOCK_SAMPLE_DEPTH: u32 = 8;
@@ -164,24 +166,21 @@ impl F1r3flyApi {
         Ok(answer)
     }
 
-    pub(crate) async fn get_current_block_number_monotonic(&self) -> Result<i64> {
-        let sampled_tip = self.get_current_block_number_sampled().await?;
-        let cached_tip = self.tip_floor.load(Ordering::Relaxed);
-        let selected_tip = if cached_tip != super::TIP_FLOOR_UNSET && sampled_tip < cached_tip {
+    pub(super) fn select_deploy_tip(&self, sampled: i64, status: &Status) -> Result<i64> {
+        let floor = self.tip_floor.load(Ordering::Relaxed);
+        if sampled < floor {
             tracing::warn!(
-                cached_tip,
-                sampled_tip,
-                "Tip sample regressed from in-memory floor. Using cached floor."
+                sampled,
+                floor,
+                "Tip sample regressed below the cached floor"
             );
-            cached_tip
-        } else {
-            sampled_tip
-        };
-        self.tip_floor.store(selected_tip, Ordering::Relaxed);
-        Ok(selected_tip)
+        }
+        let tip = checked_tip(sampled.max(floor), status)?;
+        // A concurrent preparation on a clone may already have raised the floor.
+        Ok(tip.max(self.tip_floor.fetch_max(tip, Ordering::Relaxed)))
     }
 
-    async fn get_current_block_number_sampled(&self) -> Result<i64> {
+    pub(super) async fn get_current_block_number_sampled(&self) -> Result<i64> {
         let mut best_tip: Option<i64> = None;
         let mut min_tip: Option<i64> = None;
         let mut max_tip: Option<i64> = None;
@@ -230,6 +229,15 @@ impl F1r3flyApi {
     }
 }
 
+fn checked_tip(tip: i64, status: &Status) -> Result<i64> {
+    // A node that has not started casper, or predates pacing, reports neither.
+    let (Some(next_block), Some(lifespan)) = (status.latest_block_number, status.deploy_lifespan)
+    else {
+        return Ok(tip);
+    };
+    Ok(tip.max(crate::deploy::deploy_tip(next_block, lifespan)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,6 +246,22 @@ mod tests {
     use std::time::{Duration, Instant};
 
     const SHORT_TIMEOUT: Duration = Duration::from_millis(300);
+
+    #[test]
+    fn a_lifespan_below_two_leaves_no_block_open() {
+        let status = |lifespan| Status {
+            latest_block_number: Some(150),
+            deploy_lifespan: Some(lifespan),
+            ..Default::default()
+        };
+        for lifespan in [0, 1] {
+            assert!(matches!(
+                checked_tip(TIP, &status(lifespan)),
+                Err(Error::Decode { .. })
+            ));
+        }
+        assert_eq!(checked_tip(TIP, &status(2)).unwrap(), 149);
+    }
 
     async fn node(
         answers: impl IntoIterator<Item = BlockAnswer>,
