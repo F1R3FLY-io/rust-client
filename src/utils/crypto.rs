@@ -1,6 +1,6 @@
 use crate::error::{Error, Result};
-use f1r3fly_crypto::rust::public_key::PublicKey;
-use f1r3fly_rholang::rust::interpreter::util::vault_address::VaultAddress;
+use f1r3fly_crypto::rust::hash::{blake2b256::Blake2b256, keccak256::Keccak256};
+use f1r3fly_models::rust::validator;
 use hex;
 use secp256k1::rand;
 use secp256k1::{PublicKey as Secp256k1PublicKey, Secp256k1, SecretKey};
@@ -49,16 +49,28 @@ impl CryptoUtils {
         hex::encode(private_key.secret_bytes())
     }
 
-    /// Generate vault address from public key
+    /// Derive the Base58 vault address from a hex-encoded uncompressed public key.
     pub fn generate_vault_address(public_key_hex: &str) -> Result<String> {
         let public_key_bytes =
             hex::decode(public_key_hex).map_err(|e| Error::invalid("public key", e))?;
 
-        let public_key = PublicKey::from_bytes(&public_key_bytes);
+        // Match the node's AddressTools::from_public_key length check and
+        // exclude the SEC1 tag before deriving the 20-byte Ethereum address.
+        if public_key_bytes.len() != validator::LENGTH {
+            return Err(Error::invalid(
+                "public key",
+                "no vault address derives from it",
+            ));
+        }
+        let digest = Keccak256::hash(public_key_bytes[1..].to_vec());
+        let eth_address = &digest[digest.len() - 20..];
 
-        VaultAddress::from_public_key(&public_key)
-            .map(|vault_address| vault_address.to_base58())
-            .ok_or_else(|| Error::invalid("public key", "no vault address derives from it"))
+        // VaultAddress uses a three-byte coin ID and a one-byte version, all zero.
+        let mut address = vec![0; 4];
+        address.extend(Keccak256::hash(eth_address.to_vec()));
+        let checksum = Blake2b256::hash(address.clone());
+        address.extend_from_slice(&checksum[..4]);
+        Ok(bs58::encode(address).into_string())
     }
 
     /// Write key pair to files. An existing private key file is never
@@ -135,8 +147,7 @@ impl CryptoUtils {
     /// Validate public key format
     pub fn is_valid_public_key(public_key_hex: &str) -> bool {
         if let Ok(bytes) = hex::decode(public_key_hex) {
-            // PublicKey::from_bytes always succeeds, so just check if hex decode worked
-            // and if the bytes are a reasonable length for a public key
+            // This format check accepts both compressed and uncompressed keys.
             bytes.len() == 65 || bytes.len() == 33 // uncompressed or compressed
         } else {
             false

@@ -37,6 +37,44 @@ pub(crate) fn capped_phlo_limit(requested: Option<u64>, default: u64, cap: u64) 
     }
 }
 
+/// The shard to sign for, given the pin and what the node at `endpoint`
+/// advertises. Compared exactly, as the node compares a deploy's shard with
+/// its own.
+pub(crate) fn resolve_shard(endpoint: &str, pin: Option<&str>, advertised: &str) -> Result<String> {
+    match (pin, advertised) {
+        (Some(""), _) => Err(Error::invalid("shard ID", "the pin is empty")),
+        (Some(pin), "") => Ok(pin.to_owned()),
+        (Some(pin), advertised) if pin != advertised => Err(Error::ShardMismatch {
+            endpoint: endpoint.to_owned(),
+            expected: pin.to_owned(),
+            advertised: advertised.to_owned(),
+        }),
+        (None, "") => Err(Error::ShardNotAdvertised {
+            endpoint: endpoint.to_owned(),
+        }),
+        (_, advertised) => Ok(advertised.to_owned()),
+    }
+}
+
+/// The block a new deploy names as `validAfterBlockNumber` when the node's next
+/// block is `next_block`: the highest block in its DAG, which leaves the deploy
+/// the whole lifespan.
+pub(crate) fn deploy_tip(next_block: i64, lifespan: i64) -> Result<i64> {
+    if next_block < 1 {
+        return Err(Error::decode("latestBlockNumber", next_block));
+    }
+    let tip = next_block - 1;
+    let open = f1r3fly_models::rust::deploy_window::is_open(tip, next_block, lifespan)
+        .map_err(|error| Error::decode("deployLifespan", error))?;
+    if !open {
+        return Err(Error::decode(
+            "deployLifespan",
+            format!("{lifespan} leaves no block open; a deploy needs at least 2"),
+        ));
+    }
+    Ok(tip)
+}
+
 const SIG_ALGORITHM: &str = "secp256k1";
 const LANGUAGE: &str = "rholang";
 

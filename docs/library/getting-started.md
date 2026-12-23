@@ -1,11 +1,20 @@
 # Library Usage
 
-Add as a dependency with `default-features = false` to exclude CLI dependencies:
+For a library consumer, disable the default `cli` feature in `Cargo.toml`.
 
 ```toml
 [dependencies]
 node_cli = { git = "https://github.com/F1R3FLY-io/rust-client.git", default-features = false }
 ```
+
+This configuration includes HTTP and gRPC queries, deploy preparation, signing,
+submission, finalization, vault address derivation and transfers. No extra
+feature is needed for vault operations. The default build still provides the
+`node_cli` binary.
+
+Both builds use the node's protocol types and hash functions. The protocol
+models still depend on the Rholang parser through `rspace_plus_plus`. The
+interpreter crate (`rholang`) is absent from both builds.
 
 ## ConnectionManager
 

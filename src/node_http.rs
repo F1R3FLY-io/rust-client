@@ -1,5 +1,9 @@
 //! Client for a node's HTTP API.
 
+mod deploy;
+pub(crate) use deploy::verdict_par;
+pub use deploy::HttpDeployStatus;
+
 use serde::{Deserialize, Serialize};
 
 use crate::endpoint::Endpoint;

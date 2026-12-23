@@ -22,6 +22,10 @@ pub fn trials() -> Vec<Trial> {
             an_overdraft_fails_and_moves_nothing();
             Ok(())
         }),
+        Trial::test("transfers::http_submission_reads_both_verdicts", || {
+            http_submission_reads_both_verdicts();
+            Ok(())
+        }),
         Trial::test("transfers::the_block_report_describes_the_transfer", || {
             the_block_report_describes_the_transfer();
             Ok(())
@@ -106,6 +110,38 @@ fn an_overdraft_fails_and_moves_nothing() {
         balance(&keys::OVERDRAFT_TRANSFER.address) <= sender,
         "a rejected transfer credited the sender"
     );
+}
+
+/// `--submit-http` signs, submits and reads the vault's verdict over HTTP
+/// alone, so the gRPC endpoint it is given points at nothing.
+fn http_submission_reads_both_verdicts() {
+    let over_http = |amount: u64| {
+        Cli::new("transfer")
+            .args(["--to-address", &keys::HTTP_RECIPIENT.address])
+            .args(["--amount", &amount.to_string()])
+            .key(&keys::HTTP_SENDER)
+            .http_at(Node::Validator1)
+            .observing(Node::ReadOnly)
+            .args(["--submit-http", "--grpc", "http://127.0.0.1:1"])
+            .args(["--max-wait", "120"])
+            .run()
+    };
+
+    let before = balance(&keys::HTTP_RECIPIENT.address);
+    let sent = over_http(AMOUNT)
+        .expect_success("transfer over HTTP")
+        .expect_contains("Transfer complete");
+    chain::finalized_on_read_only(&sent);
+    assert_eq!(
+        balance(&keys::HTTP_RECIPIENT.address) - &before,
+        BigUint::from(AMOUNT),
+        "an HTTP transfer moved the wrong amount"
+    );
+
+    let refused = over_http(u64::MAX)
+        .expect_failure("an overdrawing transfer over HTTP")
+        .expect_contains("Insufficient funds");
+    chain::finalized_on_read_only(&refused);
 }
 
 /// The read-only node reports who paid whom, which is what a client watching

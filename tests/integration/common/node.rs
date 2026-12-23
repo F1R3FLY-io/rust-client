@@ -6,9 +6,9 @@ use std::sync::RwLock;
 use super::rt;
 
 /// The node's internal gRPC API (deploys, proposals) inside its container.
-pub const GRPC_PORT: u16 = 40402;
+pub const GRPC_PORT: u16 = 20402;
 /// The node's HTTP API inside its container.
-pub const HTTP_PORT: u16 = 40403;
+pub const HTTP_PORT: u16 = 20403;
 
 /// Host ports Docker assigned to published container ports, by compose service
 /// and container port. `topology/compose.yml` publishes no fixed host port, so

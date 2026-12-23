@@ -93,8 +93,17 @@ fn a_joiner_bonds_and_becomes_active() {
 
     bonds().expect_success("bonds").expect_contains("4 total");
 
-    bond(&keys::VALIDATOR4)
-        .expect_failure("a second bond of the same key")
+    // Over HTTP alone, so the contract's refusal comes through the HTTP
+    // channel read; the gRPC endpoint it is given points at nothing.
+    Cli::new("bond-validator")
+        .args(["--stake", STAKE])
+        .key(&keys::VALIDATOR4)
+        .http_at(Node::Validator1)
+        .observing(Node::ReadOnly)
+        .args(["--submit-http", "--grpc", "http://127.0.0.1:1"])
+        .args(["--max-wait", "180"])
+        .run()
+        .expect_failure("a second bond of the same key, over HTTP")
         .expect_contains("already bonded");
 
     chain::next_epoch_boundary(Node::ReadOnly, EPOCH_LENGTH, Duration::from_secs(180));

@@ -70,6 +70,31 @@ jobs:
             exit 1
           fi
 
+  # The changelog is generated from commit prefixes, and git-cliff leaves out a
+  # commit without one, so a pull request may add only conventional commits.
+  commit_messages:
+    name: Commit Messages
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Clone Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install git-cliff
+        uses: taiki-e/install-action@v2
+        with:
+          tool: git-cliff@2.12.0
+
+      - name: Check commit prefixes
+        env:
+          GIT_CLIFF__GIT__REQUIRE_CONVENTIONAL: "true"
+        run: >-
+          git-cliff --config cliff.toml
+          ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+          > /dev/null
+
   deny:
     name: cargo-deny
     runs-on: ubuntu-latest
@@ -280,6 +305,10 @@ jobs:
           TEST_EXIT_CODE=${PIPESTATUS[0]}
           exit $TEST_EXIT_CODE
 
+      - name: Check Library Dependencies
+        shell: bash -ex {0}
+        run: bash scripts/test-library.sh
+
       - name: Upload Test Logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -400,6 +429,10 @@ jobs:
           chmod +x /tmp/release/rust-client-linux-amd64
           chmod +x /tmp/release/rust-client-linux-arm64
 
+      # CHANGELOG.md holds every release; the release page gets only its own.
+      - name: Extract release notes
+        run: awk '/^## \[/ { n++ } n == 1' CHANGELOG.md > /tmp/release-notes.md
+
       - name: Create GitHub Release
         uses: ncipollo/release-action@v1
         with:
@@ -408,7 +441,7 @@ jobs:
           draft: false
           allowUpdates: true
           omitBodyDuringUpdate: true
-          bodyFile: CHANGELOG.md
+          bodyFile: /tmp/release-notes.md
           token: ${{ secrets.GITHUB_TOKEN }}
 
   # GitHub tells only the last editor of the cron line about a failed scheduled

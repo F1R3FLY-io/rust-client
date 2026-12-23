@@ -279,6 +279,44 @@ impl DeployAdmissionReason {
                 | Self::QueueStopped
         )
     }
+
+    /// Which capacity refusal a deploy queue made, from the `cause` it sends
+    /// with `deploy_queue_full` or, from a queue too old to send one, from its
+    /// message. An unrecognized cause is still `QueueFull`, with no congestion
+    /// detail. `None` when neither names a capacity refusal.
+    pub(crate) fn queue_capacity(
+        cause: Option<&str>,
+        message: &str,
+    ) -> Option<(Self, Option<QueueCongestion>)> {
+        const SHARE_FULL: &str = "deploy queue is full for this deployer";
+        const QUEUE_FULL: &str = "deploy queue is full:";
+
+        if let Some(cause) = cause {
+            return Some(match cause {
+                "deployer_share" => (Self::DeployerShareFull, None),
+                "validator" => (Self::QueueFull, Some(QueueCongestion::Validator)),
+                "validator_idle" => (Self::QueueFull, Some(QueueCongestion::ValidatorIdle)),
+                "shard" => (Self::QueueFull, Some(QueueCongestion::Shard)),
+                "storage" => (Self::QueueFull, Some(QueueCongestion::Storage)),
+                _ => (Self::QueueFull, None),
+            });
+        }
+        if message.starts_with(SHARE_FULL) {
+            Some((Self::DeployerShareFull, None))
+        } else {
+            let detail = message.strip_prefix(QUEUE_FULL)?;
+            Some((Self::QueueFull, QueueCongestion::named_in(detail)))
+        }
+    }
+}
+
+/// A `retry-after` value in whole seconds, as the deploy queue sends it.
+pub(crate) fn retry_after_secs(value: &str) -> Option<std::time::Duration> {
+    value
+        .trim()
+        .parse::<u64>()
+        .ok()
+        .map(std::time::Duration::from_secs)
 }
 
 /// What holds deploys back when a deploy queue refuses one as full.
@@ -294,6 +332,21 @@ pub enum QueueCongestion {
     Shard,
     /// The signed deploys the queue holds fill its storage budget.
     Storage,
+}
+
+impl QueueCongestion {
+    /// The cause a full queue names right after its `deploy queue is full:` prefix.
+    fn named_in(detail: &str) -> Option<Self> {
+        let detail = detail.trim_start();
+        [
+            ("the validator has created no block", Self::ValidatorIdle),
+            ("the validator is taking fewer deploys", Self::Validator),
+            ("the shard's finality", Self::Shard),
+            ("the signed deploys the queue holds", Self::Storage),
+        ]
+        .into_iter()
+        .find_map(|(prefix, congestion)| detail.starts_with(prefix).then_some(congestion))
+    }
 }
 
 impl fmt::Display for DeployAdmissionReason {

@@ -4,7 +4,8 @@ use axum::{
     Json, Router,
 };
 use node_cli::{
-    DeployAdmissionReason, DeployOptions, Endpoint, Error, F1r3flyApi, SigningKey, UnsignedDeploy,
+    DeployAdmissionReason, DeployOptions, Endpoint, Error, F1r3flyApi, QueueCongestion, SigningKey,
+    UnsignedDeploy,
 };
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -60,7 +61,11 @@ async fn real_queue_refuses_a_short_window_and_a_full_deployer_share() {
     let short_window = sign(60);
     let refusal = api.submit(&short_window).await.unwrap_err();
     assert!(matches!(refusal, Error::DeployAdmissionRefused {
-        reason: DeployAdmissionReason::QueueFull, deploy_id, retry_after: Some(_), congestion: Some(_), ..
+        reason: DeployAdmissionReason::QueueFull,
+        deploy_id,
+        retry_after: Some(_),
+        congestion: Some(QueueCongestion::Validator),
+        ..
     } if deploy_id == short_window.id()));
 
     // Half of the 24 available slots belong to a single deployer.

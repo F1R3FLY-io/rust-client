@@ -171,6 +171,7 @@ node_cli bond-validator --stake <AMOUNT> --private-key-file <PATH> [OPTIONS]
 | `--stake` | required | Stake in base units: a decimal integer up to 2^256 − 1, without leading zeros |
 | `--private-key-file` | none | File holding the signing key's hex of the validator being bonded; must not be readable by group or others. Default: `FIREFLY_PRIVATE_KEY` |
 | `--grpc` | `http://localhost:40401` | gRPC endpoint, with no path, of the node to submit the deploy to — must be a **bonded validator** |
+| `--submit-http` | false | Use the bonded validator's [HTTP API](../architecture.md#http-submission) for the entire bond operation. No gRPC endpoint is needed. Omit `--propose`. |
 | `--http` | `http://localhost:40403` | That node's HTTP endpoint, optionally with a base path |
 | `--ca-cert` | none | PEM file of the certificate authorities trusted for `https://` endpoints, in place of the bundled public roots; refused with an `http://` endpoint |
 | `--connect-timeout` | `10` | Seconds a connection to a node may take to establish (at least 1) |
@@ -191,8 +192,8 @@ timeout.
 
 **The phlo limit stays within the shard's cap.** The node refuses a deploy
 whose phlo limit is above the shard's `maxPhloLimit` (see `status`), so both
-commands read the cap from the deploy node's gRPC `Status` before signing:
-without `--phlo-limit` they use the lesser of 10,000,000 and the cap, and a
+commands read the cap from the deploy node's status over the selected transport before signing.
+Without `--phlo-limit` they use the lesser of 10,000,000 and the cap, and a
 `--phlo-limit` above the cap is refused with both values. A node that
 advertises no cap, because it has not adopted the shard's parameters yet or is
 older than the cap, is an error: its status does not say which.
@@ -251,6 +252,7 @@ node_cli unbond-validator --private-key-file <PATH> [OPTIONS]
 |------|---------|-------------|
 | `--private-key-file` | none | File holding the signing key's hex of the validator to unbond; must not be readable by group or others. Default: `FIREFLY_PRIVATE_KEY` |
 | `--grpc` | `http://localhost:40401` | gRPC endpoint, with no path, of the node to submit the deploy to — must be a **bonded validator** |
+| `--submit-http` | false | Use the bonded validator's [HTTP API](../architecture.md#http-submission) for the entire withdrawal. No gRPC endpoint is needed. |
 | `--http` | `http://localhost:40403` | That node's HTTP endpoint, optionally with a base path |
 | `--ca-cert` | none | PEM file of the certificate authorities trusted for `https://` endpoints, in place of the bundled public roots; refused with an `http://` endpoint |
 | `--connect-timeout` | `10` | Seconds a connection to a node may take to establish (at least 1) |

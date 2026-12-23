@@ -12,6 +12,7 @@ This changelog is automatically generated from conventional commits.
 - pin the signing shard exactly and show it before signing
 - update node pin for RUSTSEC-2026-0620 and pin-project-lite
 - build load-test options per transfer, accept 0-decimal tokens, check prices before signing
+- read the deploy queue's refusal cause from gRPC metadata instead of parsing its message (#103, closes #99)
 
 ### Documentation
 
@@ -20,6 +21,7 @@ This changelog is automatically generated from conventional commits.
 ### Features
 
 - discover the signing shard from the deploy node [**breaking**]
+- resolve deploy phlo parameters from the deploy node's gRPC status: the price defaults to the node's minimum, `--max-phlo-price` bounds it, and every deploying command holds its limit to the shard's cap; `NodeHttp::max_phlo_limit` is removed (#105) [**breaking**]
 
 ### Miscellaneous
 
@@ -34,6 +36,10 @@ This changelog is automatically generated from conventional commits.
 
 ## [0.3.1] - 2026-11-24
 
+### Features
+
+- report blocks the node names but does not hold: `get_blocks_by_height` returns `BlocksByHeight`, listing pruned and not-yet-held blocks the node used to omit, and `get-blocks-by-height` prints them (#97)
+
 ### Bug Fixes
 
 - retain refusal and lookup errors for unknown deploy outcomes
@@ -41,6 +47,23 @@ This changelog is automatically generated from conventional commits.
 - classify deploy queue refusals and the Rejected state
 - classify oversized, expired and out-of-window deploy refusals
 - distinguish deploy admission refusals from unknown outcomes
+- keep bond and unbond phlo limits within the shard's cap: without `--phlo-limit` they use the lesser of 10,000,000 (was 5,000,000,000) and the cap from `/api/status`, and a limit above the cap is refused before signing; `status` shows the cap (#95, closes #92)
+- bound streamed block calls, tip sampling included, by the configured request timeout instead of a fixed 2 seconds (#93, closes #89)
+- the `dag` view reports a block it cannot read instead of dropping the error, and retries only reads that can succeed (#97)
+- suggest an archive node for `block_pruned` and a retry for `block_unavailable` (#97)
+
+### Security
+
+- update `url` to 2.5.9 for RUSTSEC-2026-0592 (#98)
+
+### Deps
+
+- pin the node crates and test image to node `dev` `aca631e2e`, which caps deploy phlo limits and reports missing blocks (#94, #95, #97)
+
+### Testing
+
+- publish the test shard on ports Docker assigns, and move the deploy queue test's ports below the ephemeral range (#100)
+- keep only test-specific node overrides in the test shard's config (#94)
 
 
 ## [0.3.0] - 2026-11-18

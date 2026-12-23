@@ -54,6 +54,26 @@ execution error it reports.
 
 Data is read AFTER finalization, not before. Reading before finalization can return empty results on shards because the block may not be replayed on the validator being queried.
 
+### HTTP submission
+
+With `--submit-http`, the three PoS and vault commands use one
+`NodeHttp::deploy_status` snapshot for the shard pin, the price and limit the
+command checks, and whole-token scaling. The node must advertise
+`latestBlockNumber`, the number of the next DAG block, and `deployLifespan`.
+The client anchors the deploy at the DAG tip, as gRPC preparation does.
+
+`NodeHttp::submit` sends the signed fields as the node's JSON `DeployRequest`
+with a decimal string for `phloPrice`. A successful reply must match the
+signature. HTTP 409 with `duplicate_deploy` also continues to finalization.
+The client never follows a redirect or retries the signed POST.
+
+Library callers can use `F1r3flyConnectionManager::submit_http_and_wait`
+for a signed PoS or vault call. It uses the same canonical finalization
+polling as gRPC submission, including the optional observer. The node that
+reports finalization serves both the execution detail and the post-state
+of the deployId channel. Both reads must succeed and the contract must
+accept the call for the CLI to report success.
+
 ## Node API Endpoints Used
 
 ### gRPC (external API, port 40401 on a node; `propose` is on the internal API, 40402)
@@ -67,18 +87,20 @@ Data is read AFTER finalization, not before. Reading before finalization can ret
 | `isFinalized` | is_finalized | Checks block finalization |
 | `showMainChain` | show_main_chain, tip sampling | Block queries |
 | `getBlocksByHeights` | get_blocks_by_height | Range queries, with blocks the node names but does not hold (`include_missing`) |
-| `status` | `F1r3flyApi::prepare` (shard discovery) and `deploy_parameters` (deploy, deploy-and-wait, transfer, bond-validator, unbond-validator, load-test) | Expected shard, minimum phlo price, shard phlo cap and native token decimals, read over the deploy connection |
+| `status` | `F1r3flyApi::prepare` and `deploy_parameters` | Signing shard, deploy window, DAG height, finalization height, minimum phlo price, shard phlo cap and native token decimals, read over the deploy connection |
 
 ### HTTP (port 40403 on a node)
 
 | Endpoint | Used by | Notes |
 |----------|---------|-------|
+| `POST /api/deploy` | `NodeHttp::submit` | Signed JSON deploy |
+| `POST /api/data-at-name-by-block-hash` | `NodeHttp::get_data_at_deploy_id` | Post-state of the finalized block, queried with `UnforgDeploy` |
 | `GET /api/deploy/{id}` | get_deploy_detail, get_deploy_block_hash | Deploy execution details |
 | `GET /api/deploy-finalization-status/{sig}` | deploy_finalization_status, wait_for_deploy_finalization | Canonical-state verdict; polled on the deploy node and the observer, if any, together |
 | `POST /api/explore-deploy` | NodeHttp::explore_deploy (fetch_pos_snapshot, epoch-rewards) | Read-only node only |
 | `GET /api/balance/{address}` | NodeHttp::balance (wallet-balance, load-test) | Read-only node only |
 | `GET /api/bond-status/{pk}` | bond-status | Bond state for a public key |
-| `GET /api/status` | status command, `unserved` diagnosis | Node identity and chain position |
+| `GET /api/status` | status command, `deploy_status`, `unserved` diagnosis | Node identity, deploy parameters and chain position |
 | `GET /metrics` | network-health | Prometheus metrics |
 
 ### WebSocket (the HTTP endpoint; `wss` for `https`)
@@ -89,15 +111,18 @@ Data is read AFTER finalization, not before. Reading before finalization can ret
 
 ## Tip Sampling
 
-The deploy flow needs the current block number to set `valid_after_block_number` (VABN). Stale chain tips cause "Block 50" errors where deploys are rejected as too old.
+To choose `validAfterBlockNumber`, `prepare` samples `showMainChain(depth=8)`
+twice, 50 ms apart. At least one sample must return a block. The candidate is
+the highest sampled height or the client's shared floor, whichever is higher.
 
-`get_current_block_number_monotonic()` addresses this:
-1. Samples `show_main_chain(depth=8)` twice with 50ms delay
-2. Takes the max block number across samples
-3. Caches the result in `tip_floor` (AtomicI64) to prevent regression
-4. If a new sample is lower than the cached floor, uses the floor
-
-This prevents a scenario where a node temporarily returns a stale tip.
+Each preparation reads fresh gRPC `Status` from the deploy connection and
+checks the signing shard. The node's `latestBlockNumber` is the **next** block
+number, the reference admission checks a deploy's window against. When the
+node reports it with `deployLifespan`, the client raises the candidate to the
+DAG tip (`latestBlockNumber - 1`), so a stale sample never shortens the
+deploy's window. A lifespan below 2 leaves no block open and is an error.
+Clones share the resulting floor. A node that reports no pacing fields keeps
+the sample and floor behavior.
 
 ## Event Types (from f1r3fly-shared)
 

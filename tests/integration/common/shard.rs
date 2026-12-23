@@ -13,7 +13,7 @@ const PROJECT: &str = "rust-client-it";
 pub const TLS_PROXY: &str = "tls-proxy";
 /// The proxy's ports, as `topology/Caddyfile` serves them: validator1's gRPC
 /// API, its HTTP API, and its HTTP API under `/node1`.
-pub const TLS_PROXY_PORTS: [u16; 3] = [40460, 40461, 40462];
+pub const TLS_PROXY_PORTS: [u16; 3] = [20460, 20461, 20462];
 
 /// Chain height every node must reach before the suite starts. Genesis plus a
 /// few blocks, so the PoS contract is queryable and finalization has run.

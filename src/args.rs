@@ -780,6 +780,10 @@ pub struct BondStatusArgs {
 /// Arguments for bond-validator command
 #[derive(Parser)]
 pub struct BondValidatorArgs {
+    /// Use HTTP for submission and the contract verdict, without gRPC
+    #[arg(long, conflicts_with = "propose")]
+    pub submit_http: bool,
+
     #[command(flatten)]
     pub wait: DeployWaitArgs,
 
@@ -807,6 +811,10 @@ pub struct BondValidatorArgs {
 /// Arguments for unbond-validator command
 #[derive(Parser)]
 pub struct UnbondValidatorArgs {
+    /// Use HTTP for submission and the contract verdict, without gRPC
+    #[arg(long)]
+    pub submit_http: bool,
+
     #[command(flatten)]
     pub wait: DeployWaitArgs,
 
@@ -846,6 +854,10 @@ pub struct NetworkHealthArgs {
 /// Arguments for transfer command
 #[derive(Parser)]
 pub struct TransferArgs {
+    /// Use HTTP for submission and the contract verdict, without gRPC
+    #[arg(long, conflicts_with = "propose")]
+    pub submit_http: bool,
+
     /// Recipient vault address
     #[arg(short, long)]
     pub to_address: String,
