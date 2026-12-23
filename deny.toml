@@ -21,8 +21,6 @@ yanked = "deny"
 ignore = [
   # Unmaintained advisories accepted for now (transitive deps we don't own).
   # Track upstream remediation; revisit when bumping the f1r3node-rust pin.
-  "RUSTSEC-2021-0141", # dotenv (transitive via openai-api-rs)
-  "RUSTSEC-2024-0436", # paste proc-macro (transitive via node crates)
   "RUSTSEC-2025-0141", # bincode 1.x (transitive via node crates; bincode 2.0 is breaking)
   # Maintenance-only advisory; no patched chrono version exists. The client
   # exposes chrono in its registry/DAG APIs and pinned node dependencies require
@@ -85,11 +83,6 @@ license-files = []
 
 [[licenses.clarify]]
 name = "crypto"
-expression = "Apache-2.0"
-license-files = []
-
-[[licenses.clarify]]
-name = "rholang"
 expression = "Apache-2.0"
 license-files = []
 

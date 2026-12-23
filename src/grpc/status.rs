@@ -47,6 +47,34 @@ impl F1r3flyApi {
         Ok(advertised.to_string())
     }
 
+    pub(super) async fn signing_status(&self) -> Result<Status> {
+        match self.node_status().await {
+            // A legacy node without Status still requires an explicit shard pin.
+            Err(Error::Grpc { status, .. }) if status.code() == tonic::Code::Unimplemented => {
+                Ok(Status::default())
+            }
+            result => result,
+        }
+    }
+
+    /// Resolve the signing shard once, then check fresh status responses
+    /// against it before using any shard-specific parameters.
+    pub(super) async fn check_shard(&self, advertised: &str) -> Result<&str> {
+        let current = self.resolve_shard(advertised)?;
+        let first = self
+            .observed_shard
+            .get_or_init(|| async { current.clone() })
+            .await;
+        if *first != current {
+            return Err(Error::ShardChanged {
+                endpoint: self.endpoint().to_string(),
+                previous: first.clone(),
+                current,
+            });
+        }
+        Ok(first)
+    }
+
     /// The shard this client signs deploys for: the pin, checked against the
     /// deploy node, or else the shard the deploy node reports. Resolved once and
     /// shared by clones.
@@ -54,17 +82,7 @@ impl F1r3flyApi {
         let shard = self
             .observed_shard
             .get_or_try_init(|| async {
-                match self.node_status().await {
-                    Ok(status) => self.resolve_shard(&status.shard_id),
-                    // Older nodes may lack the status RPC. Only an explicit pin can
-                    // supply their shard; other failures propagate to the caller.
-                    Err(Error::Grpc { status, .. })
-                        if status.code() == tonic::Code::Unimplemented =>
-                    {
-                        self.resolve_shard("")
-                    }
-                    Err(error) => Err(error),
-                }
+                self.resolve_shard(&self.signing_status().await?.shard_id)
             })
             .await?;
         Ok(shard)
@@ -75,19 +93,8 @@ impl F1r3flyApi {
     /// refuse a shard that changed since the client resolved it.
     pub async fn deploy_parameters(&self) -> Result<DeployParameters> {
         let status = self.node_status().await?;
-        let advertised = status.shard_id.as_str();
-        if !advertised.is_empty() {
-            let first = self
-                .observed_shard
-                .get_or_try_init(|| async { self.resolve_shard(advertised) })
-                .await?;
-            if first.as_str() != advertised {
-                return Err(Error::ShardChanged {
-                    endpoint: self.endpoint().to_string(),
-                    previous: first.clone(),
-                    current: advertised.to_string(),
-                });
-            }
+        if !status.shard_id.is_empty() {
+            self.check_shard(&status.shard_id).await?;
         }
 
         let min_phlo_price = if status.min_phlo_price.is_empty() {
@@ -116,8 +123,9 @@ impl F1r3flyApi {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::deploy::{DeployOptions, UnsignedDeploy};
     use crate::endpoint::Endpoint;
-    use crate::grpc::mock_node::{ends, MockNode};
+    use crate::grpc::mock_node::{ends, MockNode, PROMPT_TIP, TIP};
     use f1r3fly_models::casper::v1::StatusResponse;
     use f1r3fly_models::casper::Status;
     use f1r3fly_models::servicemodelapi::ServiceError;
@@ -135,9 +143,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn repeated_preparations_sign_for_the_session_shard_with_one_status_request() {
-        use crate::deploy::DeployOptions;
-        use crate::grpc::mock_node::PROMPT_TIP;
+    async fn each_preparation_refreshes_status_and_uses_the_session_shard() {
         use std::sync::atomic::Ordering;
 
         for (shard, prefetch_fees) in [("city-A", true), ("city-B", false)] {
@@ -157,8 +163,104 @@ mod tests {
             for deploy in [left, right] {
                 assert_eq!(deploy.unwrap().sign(&key).proto().shard_id, shard);
             }
-            assert_eq!(mock.status_calls.load(Ordering::Relaxed), 1);
+            assert_eq!(
+                mock.status_calls.load(Ordering::Relaxed),
+                2 + usize::from(prefetch_fees)
+            );
         }
+    }
+
+    fn pacing(next: Option<i64>) -> StatusResponse {
+        answering(Status {
+            shard_id: "city-A".into(),
+            latest_block_number: next,
+            deploy_lifespan: next.map(|_| 12),
+            ..Default::default()
+        })
+    }
+
+    async fn assert_prepared_at(api: &F1r3flyApi, height: i64) {
+        let options = DeployOptions {
+            timestamp: Some(123),
+            ..Default::default()
+        };
+        assert_eq!(
+            ends(api.prepare("Nil", &options)).await.unwrap(),
+            UnsignedDeploy::new("Nil", &options, height, "city-A").unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_fresh_client_replaces_expired_samples_with_the_dag_tip() {
+        // Both streams succeed at TIP. At exactly TIP + lifespan the window is closed.
+        let mock = MockNode::blocks([PROMPT_TIP; 4]).with_status(pacing(Some(TIP + 12)));
+        let api = mock.serve(std::time::Duration::from_secs(2)).await;
+        assert_prepared_at(&api, TIP + 11).await;
+
+        // A later status without pacing fields still benefits from the corrected floor.
+        mock.set_status(pacing(None));
+        assert_prepared_at(&api.clone(), TIP + 11).await;
+    }
+
+    /// A sample that is still open but behind the DAG tip would leave the deploy
+    /// only part of its window.
+    #[tokio::test]
+    async fn preparation_names_the_dag_tip_whenever_the_node_reports_it() {
+        for (next, expected) in [
+            (Some(TIP + 1), TIP),
+            (Some(TIP + 11), TIP + 10),
+            (None, TIP),
+        ] {
+            let mock = MockNode::blocks([PROMPT_TIP; 2]).with_status(pacing(next));
+            let api = mock.serve(std::time::Duration::from_secs(2)).await;
+            assert_prepared_at(&api, expected).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn preparation_never_adopts_another_shards_tip() {
+        let mock = MockNode::blocks([PROMPT_TIP; 4]).with_status(pacing(Some(TIP + 1)));
+        let api = mock.serve(std::time::Duration::from_secs(2)).await;
+        api.deploy_parameters().await.unwrap();
+        mock.set_status(answering(Status {
+            shard_id: "city-B".into(),
+            latest_block_number: Some(TIP + 100),
+            deploy_lifespan: Some(12),
+            ..Default::default()
+        }));
+        assert!(matches!(
+            api.prepare("Nil", &DeployOptions::default()).await,
+            Err(Error::ShardChanged { .. })
+        ));
+        mock.set_status(pacing(Some(TIP + 1)));
+        assert_prepared_at(&api, TIP).await;
+    }
+
+    /// A node that disagrees with the pin never changed shard; the pin is wrong
+    /// for it, so a new client would fail the same way.
+    #[tokio::test]
+    async fn a_pinned_client_reports_a_mismatch_not_a_change() {
+        let mock = MockNode::blocks([PROMPT_TIP; 4]).with_status(answering(Status {
+            latest_block_number: Some(TIP + 1),
+            deploy_lifespan: Some(12),
+            ..Default::default()
+        }));
+        let api = mock
+            .serve(std::time::Duration::from_secs(2))
+            .await
+            .with_shard_id("city-A");
+        assert_prepared_at(&api, TIP).await;
+        mock.set_status(answering(Status {
+            shard_id: "city-B".into(),
+            latest_block_number: Some(TIP + 1),
+            deploy_lifespan: Some(12),
+            ..Default::default()
+        }));
+        assert!(matches!(
+            api.prepare("Nil", &DeployOptions::default()).await,
+            Err(Error::ShardMismatch { ref expected, ref advertised, .. })
+                if expected == "city-A" && advertised == "city-B"
+        ));
     }
 
     #[tokio::test]
