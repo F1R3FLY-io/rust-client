@@ -280,6 +280,10 @@ jobs:
           TEST_EXIT_CODE=${PIPESTATUS[0]}
           exit $TEST_EXIT_CODE
 
+      - name: Check Library Dependencies
+        shell: bash -ex {0}
+        run: bash scripts/test-library.sh
+
       - name: Upload Test Logs
         if: failure()
         uses: actions/upload-artifact@v4
