@@ -147,6 +147,12 @@ impl Endpoint {
 
     /// An HTTP client that trusts what this endpoint trusts, within its timeouts.
     pub(crate) fn http_client(&self) -> Result<reqwest::Client> {
+        self.http_client_builder()?
+            .build()
+            .map_err(|e| Error::invalid("HTTP client", e))
+    }
+
+    pub(crate) fn http_client_builder(&self) -> Result<reqwest::ClientBuilder> {
         let mut builder = reqwest::Client::builder()
             .connect_timeout(self.connect_timeout)
             .timeout(self.request_timeout);
@@ -158,9 +164,7 @@ impl Endpoint {
                 builder = builder.add_root_certificate(certificate);
             }
         }
-        builder
-            .build()
-            .map_err(|e| Error::invalid("HTTP client", e))
+        Ok(builder)
     }
 
     /// TLS for a WebSocket connection to this endpoint.

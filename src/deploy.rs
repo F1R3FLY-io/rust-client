@@ -37,6 +37,25 @@ pub(crate) fn capped_phlo_limit(requested: Option<u64>, default: u64, cap: u64) 
     }
 }
 
+/// The shard to sign for, given the pin and what the node at `endpoint`
+/// advertises. Compared exactly, as the node compares a deploy's shard with
+/// its own.
+pub(crate) fn resolve_shard(endpoint: &str, pin: Option<&str>, advertised: &str) -> Result<String> {
+    match (pin, advertised) {
+        (Some(""), _) => Err(Error::invalid("shard ID", "the pin is empty")),
+        (Some(pin), "") => Ok(pin.to_owned()),
+        (Some(pin), advertised) if pin != advertised => Err(Error::ShardMismatch {
+            endpoint: endpoint.to_owned(),
+            expected: pin.to_owned(),
+            advertised: advertised.to_owned(),
+        }),
+        (None, "") => Err(Error::ShardNotAdvertised {
+            endpoint: endpoint.to_owned(),
+        }),
+        (_, advertised) => Ok(advertised.to_owned()),
+    }
+}
+
 /// The block a new deploy names as `validAfterBlockNumber` when the node's next
 /// block is `next_block`: the highest block in its DAG, which leaves the deploy
 /// the whole lifespan.

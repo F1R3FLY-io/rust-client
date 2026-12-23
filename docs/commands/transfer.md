@@ -17,6 +17,7 @@ node_cli transfer --to-address <ADDRESS> --amount <AMOUNT> [OPTIONS]
 | `--private-key-file` | | none | File holding the sender's signing key's hex; must not be readable by group or others. Default: `FIREFLY_PRIVATE_KEY` |
 | `--grpc` | | `http://localhost:40401` | gRPC endpoint, with no path, of the node to submit to — must be a **bonded validator** |
 | `--http` | | `http://localhost:40403` | That node's HTTP endpoint, optionally with a base path |
+| `--submit-http` | | false | Use the bonded validator's [HTTP API](../architecture.md#http-submission) for the entire transfer. No gRPC endpoint is needed. Omit `--propose`. |
 | `--ca-cert` | | none | PEM file of the certificate authorities trusted for `https://` endpoints, in place of the bundled public roots; refused with an `http://` endpoint |
 | `--connect-timeout` | | `10` | Seconds a connection to a node may take to establish (at least 1) |
 | `--timeout` | | `30` | Seconds a single request to a node may take (at least 1) |
@@ -30,7 +31,7 @@ node_cli transfer --to-address <ADDRESS> --amount <AMOUNT> [OPTIONS]
 | `--observer` | | none | HTTP endpoint, optionally with a base path, of a second node polled alongside the deploy node for the verdict; without it, only the deploy node is polled |
 | `--expiration` | | none | Expiration timestamp (ms) |
 | `--expires-in` | | none | Expiration duration (seconds) |
-| `--whole-tokens` | `-d` | false | Treat `--amount` as whole tokens, scaled by the native token's decimals from the deploy node's gRPC status (default: base units / dust) |
+| `--whole-tokens` | `-d` | false | Scale `--amount` by the native token's decimals from the deploy node's status. The default unit is dust. |
 
 ## Example
 
@@ -62,7 +63,7 @@ Transfer: 1111AtahZe...r3g -> 111127RX5Z...iHA (100000000 dust)
   command then runs out `--max-wait` and reports a timeout, and the deploy is
   never found.
 - The sender address is derived from the signing key automatically
-- `--amount` is in base units (dust) by default; use `--whole-tokens`/`-d` to specify whole tokens (scaled by the native token's decimals fetched from the deploy node's gRPC status)
+- Use `--whole-tokens` or `-d` to specify whole tokens. The client reads decimals over the selected transport.
 - Deploys with a 500,000 phlo limit by default: the transfer contract costs
   about 250,000. The sender's vault must cover `phlo limit × phlo price` plus
   the amount being transferred

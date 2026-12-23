@@ -148,7 +148,7 @@ fn json_phlo_price(value: &serde_json::Value) -> Result<num_bigint::BigUint, Str
     crate::amount::json_uint256(value).map_err(|e| format!("invalid phlo price: {e}"))
 }
 
-fn deserialize_phlo_price<'de, D: serde::Deserializer<'de>>(
+pub(crate) fn deserialize_phlo_price<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<num_bigint::BigUint, D::Error> {
     let value = serde_json::Value::deserialize(d)?;

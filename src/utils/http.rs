@@ -3,38 +3,67 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use std::time::Duration;
 
-/// The node's error body: `{"error": <code>, "message": <text>}`.
+/// The node's error body: `{"error": <code>, "message": <text>}`, which a
+/// deploy queue extends with the `cause` of a capacity refusal.
 #[derive(Debug, Deserialize)]
 struct ApiErrorResponse {
     error: String,
     message: String,
+    #[serde(default)]
+    cause: Option<String>,
 }
 
 pub(crate) async fn send(request: reqwest::RequestBuilder, url: &str) -> Result<reqwest::Response> {
     request.send().await.map_err(|e| Error::transport(url, e))
 }
 
+/// A non-success response, with what a deploy queue adds to a refusal.
+pub(crate) struct Refusal {
+    pub(crate) error: Error,
+    pub(crate) cause: Option<String>,
+    pub(crate) retry_after: Option<Duration>,
+}
+
 /// An [`Error::Http`] for a non-success response, carrying the node's error
 /// code when the body is the node's error JSON.
 pub(crate) async fn http_error(response: reqwest::Response, url: &str) -> Error {
+    refusal(response, url).await.error
+}
+
+pub(crate) async fn refusal(response: reqwest::Response, url: &str) -> Refusal {
     let status = response.status().as_u16();
+    let retry_after = response
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(crate::error::retry_after_secs);
     let body = match response.text().await {
         Ok(body) => body,
-        Err(e) => return Error::transport(url, e),
+        Err(e) => {
+            return Refusal {
+                error: Error::transport(url, e),
+                cause: None,
+                retry_after,
+            }
+        }
     };
-    match serde_json::from_str::<ApiErrorResponse>(&body) {
-        Ok(api) => Error::Http {
+    let (code, message, cause) = match serde_json::from_str::<ApiErrorResponse>(&body) {
+        Ok(api) => (
+            Some(api.error),
+            api.message,
+            api.cause.filter(|cause| !cause.is_empty()),
+        ),
+        Err(_) => (None, body, None),
+    };
+    Refusal {
+        error: Error::Http {
             url: url.to_string(),
             status,
-            code: Some(api.error),
-            message: api.message,
+            code,
+            message,
         },
-        Err(_) => Error::Http {
-            url: url.to_string(),
-            status,
-            code: None,
-            message: body,
-        },
+        cause,
+        retry_after,
     }
 }
 
