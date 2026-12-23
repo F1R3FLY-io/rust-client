@@ -41,6 +41,9 @@ pub static WIDE_SENDER: Role = Role::new(Key::generate);
 pub static WIDE_RECIPIENT: Role = Role::new(Key::generate);
 pub static TRANSFER_SENDER: Role = Role::new(Key::generate);
 pub static TRANSFER_RECIPIENT: Role = Role::new(Key::generate);
+/// Transfers with `--submit-http`.
+pub static HTTP_SENDER: Role = Role::new(Key::generate);
+pub static HTTP_RECIPIENT: Role = Role::new(Key::generate);
 /// Funded with far less than the others, so a transfer of an ordinary amount
 /// overdraws the vault. Two of them: the tests that overdraw run in the
 /// parallel group, and concurrent deploys from one deployer collide.
@@ -79,7 +82,7 @@ pub const FUNDED: &str = "50000000000000000";
 const SCARCELY_FUNDED: &str = "1000000";
 
 /// Each vault funded at genesis: its role's name, key and balance.
-pub fn genesis_wallets() -> [(&'static str, &'static Key, &'static str); 19] {
+pub fn genesis_wallets() -> [(&'static str, &'static Key, &'static str); 21] {
     [
         (
             "wide-sender",
@@ -98,6 +101,8 @@ pub fn genesis_wallets() -> [(&'static str, &'static Key, &'static str); 19] {
         ("report-sender", &REPORT_SENDER, FUNDED),
         ("transfer-sender", &TRANSFER_SENDER, FUNDED),
         ("transfer-recipient", &TRANSFER_RECIPIENT, FUNDED),
+        ("http-sender", &HTTP_SENDER, FUNDED),
+        ("http-recipient", &HTTP_RECIPIENT, FUNDED),
         ("resubmit", &RESUBMIT, FUNDED),
         ("resend-expired", &RESEND_EXPIRED, FUNDED),
         ("tls-deploy", &TLS_DEPLOY, FUNDED),
