@@ -4,6 +4,41 @@ All notable changes to the F1r3fly rust-client will be documented in this file.
 This changelog is automatically generated from conventional commits.
 
 
+## [0.3.3] - 2026-12-23
+
+### Bug Fixes
+
+- map deploy queue refusals over HTTP and share shard and tip rules with gRPC
+- sign at the DAG tip whenever the node reports pacing, and report a pin mismatch as such
+- check the deploy window before signing a sampled tip
+- move ecdsa off yanked 0.17.0 to 0.17.1
+- run the test shard below the ephemeral port range
+- move serde off yanked 1.0.229 to 1.0.230
+- bump serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650)
+
+### CI
+
+- open the release back-merge, require conventional commits and keep earlier changelog sections
+- run the library dependency check
+
+### Documentation
+
+- restore the 0.3.1 and 0.3.2 changelog entries the release notes carry
+
+### Features
+
+- submit PoS and transfer deploys over HTTP
+
+### Performance
+
+- derive vault addresses without the Rholang interpreter
+
+### Testing
+
+- submit over HTTP against the integration shard
+- assert the live queue validator cause
+
+
 ## [0.3.2] - 2026-12-04
 
 ### Bug Fixes
