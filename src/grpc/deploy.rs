@@ -15,7 +15,7 @@ const ALREADY_KNOWN: &str = "Deploy already known";
 
 impl F1r3flyApi {
     /// Fix a deploy's fields for signing, anchoring its validity window at the
-    /// node's current tip. Retry preparation on [`Error::StaleDeployTip`].
+    /// node's current tip.
     pub async fn prepare(&self, term: &str, options: &DeployOptions) -> Result<UnsignedDeploy> {
         let tip_lookup_start = Instant::now();
         let sampled = self.get_current_block_number_sampled().await?;

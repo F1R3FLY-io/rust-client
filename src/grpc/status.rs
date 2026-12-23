@@ -60,20 +60,16 @@ impl F1r3flyApi {
     /// Resolve the signing shard once, then check fresh status responses
     /// against it before using any shard-specific parameters.
     pub(super) async fn check_shard(&self, advertised: &str) -> Result<&str> {
+        let current = self.resolve_shard(advertised)?;
         let first = self
             .observed_shard
-            .get_or_try_init(|| async { self.resolve_shard(advertised) })
-            .await?;
-        if advertised.is_empty() && !self.shard_is_pinned() {
-            return Err(Error::ShardNotAdvertised {
-                endpoint: self.endpoint().to_string(),
-            });
-        }
-        if !advertised.is_empty() && first != advertised {
+            .get_or_init(|| async { current.clone() })
+            .await;
+        if *first != current {
             return Err(Error::ShardChanged {
                 endpoint: self.endpoint().to_string(),
                 previous: first.clone(),
-                current: advertised.to_string(),
+                current,
             });
         }
         Ok(first)
@@ -174,12 +170,11 @@ mod tests {
         }
     }
 
-    fn pacing(next: Option<i64>, finalized: i64) -> StatusResponse {
+    fn pacing(next: Option<i64>) -> StatusResponse {
         answering(Status {
             shard_id: "city-A".into(),
             latest_block_number: next,
-            last_finalized_block_number: finalized,
-            deploy_lifespan: Some(12),
+            deploy_lifespan: next.map(|_| 12),
             ..Default::default()
         })
     }
@@ -198,42 +193,33 @@ mod tests {
     #[tokio::test]
     async fn a_fresh_client_replaces_expired_samples_with_the_dag_tip() {
         // Both streams succeed at TIP. At exactly TIP + lifespan the window is closed.
-        let mock = MockNode::blocks([PROMPT_TIP; 4]).with_status(pacing(Some(TIP + 12), 10));
+        let mock = MockNode::blocks([PROMPT_TIP; 4]).with_status(pacing(Some(TIP + 12)));
         let api = mock.serve(std::time::Duration::from_secs(2)).await;
         assert_prepared_at(&api, TIP + 11).await;
 
         // A later status without pacing fields still benefits from the corrected floor.
-        mock.set_status(answering(Status {
-            shard_id: "city-A".into(),
-            ..Default::default()
-        }));
+        mock.set_status(pacing(None));
         assert_prepared_at(&api.clone(), TIP + 11).await;
     }
 
+    /// A sample that is still open but behind the DAG tip would leave the deploy
+    /// only part of its window.
     #[tokio::test]
-    async fn a_lagging_finalized_block_does_not_disqualify_an_open_tip() {
-        for next in [Some(TIP + 1), Some(TIP + 11), None] {
-            let mock = MockNode::blocks([PROMPT_TIP; 2]).with_status(pacing(next, 10));
+    async fn preparation_names_the_dag_tip_whenever_the_node_reports_it() {
+        for (next, expected) in [
+            (Some(TIP + 1), TIP),
+            (Some(TIP + 11), TIP + 10),
+            (None, TIP),
+        ] {
+            let mock = MockNode::blocks([PROMPT_TIP; 2]).with_status(pacing(next));
             let api = mock.serve(std::time::Duration::from_secs(2)).await;
-            assert_prepared_at(&api, TIP).await;
+            assert_prepared_at(&api, expected).await;
         }
     }
 
     #[tokio::test]
-    async fn finality_can_prove_expiry_but_cannot_supply_a_replacement_tip() {
-        let mock = MockNode::blocks([PROMPT_TIP; 4]).with_status(pacing(None, TIP + 11));
-        let api = mock.serve(std::time::Duration::from_secs(2)).await;
-        assert!(matches!(
-            ends(api.prepare("Nil", &DeployOptions::default())).await,
-            Err(Error::StaleDeployTip { tip: TIP, next_block, lifespan: 12 }) if next_block == TIP + 12
-        ));
-        mock.set_status(pacing(Some(TIP + 20), TIP + 11));
-        assert_prepared_at(&api, TIP + 19).await;
-    }
-
-    #[tokio::test]
     async fn preparation_never_adopts_another_shards_tip() {
-        let mock = MockNode::blocks([PROMPT_TIP; 4]).with_status(pacing(Some(TIP + 1), 10));
+        let mock = MockNode::blocks([PROMPT_TIP; 4]).with_status(pacing(Some(TIP + 1)));
         let api = mock.serve(std::time::Duration::from_secs(2)).await;
         api.deploy_parameters().await.unwrap();
         mock.set_status(answering(Status {
@@ -246,8 +232,35 @@ mod tests {
             api.prepare("Nil", &DeployOptions::default()).await,
             Err(Error::ShardChanged { .. })
         ));
-        mock.set_status(pacing(Some(TIP + 1), 10));
+        mock.set_status(pacing(Some(TIP + 1)));
         assert_prepared_at(&api, TIP).await;
+    }
+
+    /// A node that disagrees with the pin never changed shard; the pin is wrong
+    /// for it, so a new client would fail the same way.
+    #[tokio::test]
+    async fn a_pinned_client_reports_a_mismatch_not_a_change() {
+        let mock = MockNode::blocks([PROMPT_TIP; 4]).with_status(answering(Status {
+            latest_block_number: Some(TIP + 1),
+            deploy_lifespan: Some(12),
+            ..Default::default()
+        }));
+        let api = mock
+            .serve(std::time::Duration::from_secs(2))
+            .await
+            .with_shard_id("city-A");
+        assert_prepared_at(&api, TIP).await;
+        mock.set_status(answering(Status {
+            shard_id: "city-B".into(),
+            latest_block_number: Some(TIP + 1),
+            deploy_lifespan: Some(12),
+            ..Default::default()
+        }));
+        assert!(matches!(
+            api.prepare("Nil", &DeployOptions::default()).await,
+            Err(Error::ShardMismatch { ref expected, ref advertised, .. })
+                if expected == "city-A" && advertised == "city-B"
+        ));
     }
 
     #[tokio::test]

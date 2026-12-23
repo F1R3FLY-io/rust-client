@@ -95,15 +95,12 @@ the highest sampled height or the client's shared floor, whichever is higher.
 
 Each preparation reads fresh gRPC `Status` from the deploy connection and
 checks the signing shard. The node's `latestBlockNumber` is the **next** block
-number. A candidate at or below `latestBlockNumber - deployLifespan` has
-expired. In that case the client uses the DAG tip (`latestBlockNumber - 1`)
-if it passes the same window check. Clones share the resulting floor.
-
-The last finalized height plus one is a lower bound on the next block number.
-It can prove expiry even when the DAG height is missing, but finalization can
-lag too far to supply a fresh tip. If expiry is known and no replacement is
-available, `prepare` returns `Error::StaleDeployTip`. Without an advertised
-`deployLifespan`, the client keeps the sample and floor behavior.
+number, the reference admission checks a deploy's window against. When the
+node reports it with `deployLifespan`, the client raises the candidate to the
+DAG tip (`latestBlockNumber - 1`), so a stale sample never shortens the
+deploy's window. A lifespan below 2 leaves no block open and is an error.
+Clones share the resulting floor. A node that reports no pacing fields keeps
+the sample and floor behavior.
 
 ## Event Types (from f1r3fly-shared)
 

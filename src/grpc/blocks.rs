@@ -7,7 +7,6 @@ use f1r3fly_models::casper::v1::is_finalized_response::Message as IsFinalizedRes
 use f1r3fly_models::casper::{
     BlocksQuery, BlocksQueryByHeight, IsFinalizedQuery, LightBlockInfo, Status,
 };
-use f1r3fly_models::rust::deploy_window;
 use std::sync::atomic::Ordering;
 
 const BLOCK_SAMPLE_DEPTH: u32 = 8;
@@ -231,40 +230,12 @@ impl F1r3flyApi {
 }
 
 fn checked_tip(tip: i64, status: &Status) -> Result<i64> {
-    let Some(lifespan) = status.deploy_lifespan else {
-        // Older nodes do not advertise the shard's window.
+    // A node that has not started casper, or predates pacing, reports neither.
+    let (Some(next_block), Some(lifespan)) = (status.latest_block_number, status.deploy_lifespan)
+    else {
         return Ok(tip);
     };
-    // Status reports the next DAG block number used by admission. Finality
-    // gives only a lower bound on that number, never a replacement tip.
-    let next_block = status
-        .latest_block_number
-        .unwrap_or_default()
-        .max(status.last_finalized_block_number.saturating_add(1));
-    let is_open = |height| {
-        deploy_window::is_open(height, next_block, lifespan)
-            .map_err(|error| Error::decode("deployLifespan", error))
-    };
-    if is_open(tip)? {
-        return Ok(tip);
-    }
-    if status.latest_block_number == Some(next_block) && next_block > 0 {
-        let dag_tip = next_block - 1;
-        if is_open(dag_tip)? {
-            tracing::warn!(
-                tip,
-                dag_tip,
-                lifespan,
-                "Replacing expired tip with the DAG tip"
-            );
-            return Ok(dag_tip);
-        }
-    }
-    Err(Error::StaleDeployTip {
-        tip,
-        next_block,
-        lifespan,
-    })
+    Ok(tip.max(crate::deploy::deploy_tip(next_block, lifespan)?))
 }
 
 #[cfg(test)]
@@ -277,19 +248,19 @@ mod tests {
     const SHORT_TIMEOUT: Duration = Duration::from_millis(300);
 
     #[test]
-    fn a_replacement_must_agree_with_finality_and_fit_the_window() {
-        for (next, finalized, lifespan) in [(150, 160, 12), (150, 90, 1)] {
-            let status = Status {
-                latest_block_number: Some(next),
-                last_finalized_block_number: finalized,
-                deploy_lifespan: Some(lifespan),
-                ..Default::default()
-            };
+    fn a_lifespan_below_two_leaves_no_block_open() {
+        let status = |lifespan| Status {
+            latest_block_number: Some(150),
+            deploy_lifespan: Some(lifespan),
+            ..Default::default()
+        };
+        for lifespan in [0, 1] {
             assert!(matches!(
-                checked_tip(TIP, &status),
-                Err(Error::StaleDeployTip { .. })
+                checked_tip(TIP, &status(lifespan)),
+                Err(Error::Decode { .. })
             ));
         }
+        assert_eq!(checked_tip(TIP, &status(2)).unwrap(), 149);
     }
 
     async fn node(
